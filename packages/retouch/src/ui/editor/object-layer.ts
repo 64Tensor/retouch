@@ -155,8 +155,9 @@ export function createObjectLayer<T extends string = string>(
 
   function focus(): void {
     const id = hovered ?? selected;
-    // Only dim for something on the layer: a track that's left the frame has nothing to show.
-    root.toggleAttribute("data-focus", id !== null && shapes.has(id));
+    // Dim the rest whenever one is picked. A track that's left the frame has
+    // no shape to light, so all dim and nothing shows — not every object back.
+    root.toggleAttribute("data-focus", id !== null);
     for (const [key, shape] of shapes) {
       const on = key === id;
       shape.polygon.classList.toggle("is-focus", on);

@@ -180,15 +180,19 @@ describe("createObjectLayer", () => {
     expect(root.hasAttribute("data-focus")).toBe(false);
   });
 
-  it("doesn't dim everything for a pick that's out of the frame", () => {
+  it("dims every other object while the pick is out of the frame, so none shows", () => {
     const { layer, shape, root } = setup();
     fire(shape("small"), "click");
     expect(root.hasAttribute("data-focus")).toBe(true);
+    // The pick left the frame: the dim stays on, and with no shape lit, all fade out.
     layer.show([box("big", 0.1, 0.1, 0.6, 0.6)]);
     expect(layer.selected).toBe("small");
-    expect(root.hasAttribute("data-focus")).toBe(false);
+    expect(root.hasAttribute("data-focus")).toBe(true);
+    expect(shape("big").classList.contains("is-focus")).toBe(false);
+    // The pick is back in the frame: it lights, the rest dim.
     layer.show([box("big", 0.1, 0.1, 0.6, 0.6), box("small", 0.2, 0.2, 0.1, 0.1)]);
     expect(root.hasAttribute("data-focus")).toBe(true);
+    expect(shape("small").classList.contains("is-focus")).toBe(true);
   });
 
   it("maps through the frame, and hides without one", () => {
