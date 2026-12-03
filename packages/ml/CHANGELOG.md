@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [[`7c97a2d`](https://github.com/64Tensor/retouch/commit/7c97a2db9f613a23ba0f4b8d4bec2376dec287b9)]:
+  - @64tensor/retouch@0.5.1
+
 ## 0.5.0
 
 ### Patch Changes

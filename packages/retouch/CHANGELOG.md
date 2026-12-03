@@ -7,6 +7,12 @@ follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Up to 0.2.0 the packages were published as `@9tensor/retouch` and `@9tensor/retouch-ml`.
 
+## 0.5.1
+
+### Patch Changes
+
+- [#7](https://github.com/64Tensor/retouch/pull/7) [`7c97a2d`](https://github.com/64Tensor/retouch/commit/7c97a2db9f613a23ba0f4b8d4bec2376dec287b9) Thanks [@64tensor-dev](https://github.com/64tensor-dev)! - Track: when the selected object leaves the frame, keep the other objects dimmed instead of showing them all. The tracked object vanishing now shows none.
+
 ## 0.5.0
 
 ### Minor Changes
