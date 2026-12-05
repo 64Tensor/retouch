@@ -355,6 +355,35 @@ function stopped(): DOMException {
   return new DOMException("Stopped", "AbortError");
 }
 
+/** What each tool that changes the photo in place says once it has, and while that stays in. */
+const APPLIED = {
+  cutout: "Background removed",
+  erase: "Erased",
+  select: "Erased",
+  depth: "Background blurred",
+  detect: "Pixelated",
+  text: "Pixelated",
+  denoise: "Noise removed",
+} as const;
+
+type InPlaceTool = keyof typeof APPLIED;
+
+/** Tasks that ended by replacing the photo: the pane's applied line says so, not its status. */
+const replacedPhoto = new WeakSet<ToolTask>();
+
+/**
+ * A pane's word that its change is already in the photo, with a count once
+ * it's in more than once. Every pixel change remounts the editor, Undo's
+ * too, so the line is right from the pane's mount.
+ */
+function appliedLine(ctx: ToolContext, tool: InPlaceTool): HTMLElement {
+  const line = ctx.ui.status();
+  const times = ctx.applied(tool);
+  if (times > 0) line.done(APPLIED[tool], times > 1 ? `${times}×` : undefined);
+  line.root.classList.add("rt-ml-applied");
+  return line.root;
+}
+
 /**
  * Show a task on a pane's status line as it goes, and how it ended.
  * `onChange` hears each change, so the pane can turn its buttons back on.
@@ -366,8 +395,9 @@ function follow(task: ToolTask, status: UiStatus, onChange: (task: ToolTask) => 
         detail: task.detail || undefined,
         progress: task.progress ?? undefined,
       });
-    } else if (task.state === "done") status.done(task.label, task.detail || undefined);
-    else if (task.state === "failed") status.failed(task.label);
+    } else if (task.state === "done" && !replacedPhoto.has(task)) {
+      status.done(task.label, task.detail || undefined);
+    } else if (task.state === "failed") status.failed(task.label);
     else status.clear();
     onChange(task);
   };
@@ -431,17 +461,20 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
   /**
    * Wipe the result in, then replace this photo's pixels with it: one undo
    * step, named `history` (the editor remounts on the same tool, and the
-   * tool's new pane picks `task` up), then `task` is done, said as `done`.
-   * Resolves false if the task was stopped first, leaving the photo as it
-   * was. `type` overrides the entry's own format, as a cutout needs PNG's alpha.
+   * tool's new pane says it's applied), then `task` is done, said as the
+   * tool's APPLIED. Resolves false if the task was stopped first, leaving
+   * the photo as it was. `type` overrides the entry's own format, as a
+   * cutout needs PNG's alpha.
    */
   async function replacePhoto(
     ctx: ToolContext,
     result: HTMLCanvasElement,
     task: ToolTask,
-    { history, done, type = typeOf(ctx) }: { history: string; done: string; type?: string },
+    { history, type = typeOf(ctx) }: { history: string; type?: string },
   ): Promise<boolean> {
     if (task.signal.aborted) return false;
+    // Only the tools in APPLIED replace the photo.
+    const tool = task.tool as InPlaceTool;
     const [blob, putBack] = await Promise.all([encodeCanvas(result, type), ctx.reveal(result)]);
     if (task.signal.aborted) {
       putBack();
@@ -452,8 +485,10 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
       type === ctx.entry.file.type ? own : `${own.replace(/\.[^.]+$/, "")}${extensionFor(type)}`;
     await retouch.replaceImageSource(ctx.entry.id, new File([blob], name, { type }), {
       label: history,
+      tool,
     });
-    task.done(done);
+    replacedPhoto.add(task);
+    task.done(APPLIED[tool]);
     return true;
   }
 
@@ -532,6 +567,8 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
       action: string;
       working: string;
       changes?: "photo" | "view";
+      /** Changes the photo in place: the pane says so while the change is in. */
+      inPlace?: InPlaceTool;
       run(hooks: { tile: (done: number, total: number) => void }): Promise<HTMLCanvasElement>;
       /** Commit the result, and say the task is done. */
       finish(result: HTMLCanvasElement, task: ToolTask, status: UiStatus): Promise<unknown>;
@@ -582,6 +619,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
 
     const card = ctx.ui.card({});
     card.body.append(model.root, button.root, status.root);
+    if (def.inPlace) card.body.append(appliedLine(ctx, def.inPlace));
     resume(ctx, def.id, status, syncState);
     syncState();
     return { root: card.root, destroy: model.destroy };
@@ -623,17 +661,14 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
           action: "Remove the background",
           working: "Removing the background…",
           changes: "photo",
+          inPlace: "cutout",
           run: () =>
             ctx.entry.kind === "image"
               ? removeBackground(ctx.entry.image, cutoutOptions)
               : Promise.reject(new Error("Cutout needs an image")),
           // In place, as PNG so the cleared background stays clear.
           finish: (result, task) =>
-            replacePhoto(ctx, result, task, {
-              history: "Remove background",
-              done: "Background removed",
-              type: "image/png",
-            }),
+            replacePhoto(ctx, result, task, { history: "Remove background", type: "image/png" }),
           failure: (error) => errorText(error, "Cutout failed"),
         });
       },
@@ -703,7 +738,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
             const result = await inpaintStrokes(ctx.entry.image, strokes, eraseOptions);
             // In place: the entry keeps its identity, the pixels change, and
             // the editor remounts (rebuilding this pane).
-            await replacePhoto(ctx, result, task, { history: "Erase", done: "Erased" });
+            await replacePhoto(ctx, result, task, { history: "Erase" });
           } catch (error) {
             if (task.signal.aborted) return;
             task.failed(errorText(error, "Erase failed"));
@@ -717,6 +752,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
           brush.root,
           ctx.ui.row(clear.root, run.root),
           status.root,
+          appliedLine(ctx, "erase"),
           note.root,
         );
         resume(ctx, "erase", status, syncState);
@@ -1151,7 +1187,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
               // The inpaint model honors a self-hosted `erase` URL when set.
               modelUrl: eraseModel?.modelUrl,
             });
-            await replacePhoto(ctx, result, task, { history: "Erase selection", done: "Erased" });
+            await replacePhoto(ctx, result, task, { history: "Erase selection" });
           } catch (error) {
             if (task.signal.aborted) return;
             task.failed(errorText(error, "Erase failed"));
@@ -1174,7 +1210,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
         }
 
         const card = ctx.ui.card({});
-        card.body.append(strip.root, guide.root, outcome.root);
+        card.body.append(strip.root, guide.root, outcome.root, appliedLine(ctx, "select"));
         const root = document.createElement("div");
         root.className = "rt-ml-select";
         root.append(card.root, selection);
@@ -1334,7 +1370,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
               ctx,
               renderBokeh(prep, image, map, focus, aperture.value / 100),
               task,
-              { history: "Depth blur", done: "Background blurred" },
+              { history: "Depth blur" },
             );
           } catch (error) {
             if (task.signal.aborted) return;
@@ -1344,7 +1380,15 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
         }
 
         const card = ctx.ui.card({});
-        card.body.append(strip.root, analyze.root, status.root, aperture.root, tune, note.root);
+        card.body.append(
+          strip.root,
+          analyze.root,
+          status.root,
+          appliedLine(ctx, "depth"),
+          aperture.root,
+          tune,
+          note.root,
+        );
         resume(ctx, "depth", status, syncState);
         syncState();
         return {
@@ -1541,7 +1585,8 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
               noun = latest.noun;
               showFound(false);
             }
-            if (task.state === "stopped" && latest) status.done(foundLine());
+            // Stopped, or done pixelating: the status goes back to what was found.
+            if (task.state !== "failed" && latest && status.root.hidden) status.done(foundLine());
           }
           syncState();
         }
@@ -1598,10 +1643,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
             for (const f of targets()) pixelateRegion(canvas, f);
             // A mosaic moves nothing: the layer stays with the new pixels.
             detectResults.carry(entry, { found, noun });
-            const replaced = await replacePhoto(ctx, canvas, task, {
-              history: "Pixelate",
-              done: "Pixelated",
-            });
+            const replaced = await replacePhoto(ctx, canvas, task, { history: "Pixelate" });
             if (!replaced) detectResults.drop(entry);
           } catch (error) {
             detectResults.drop(entry);
@@ -1626,6 +1668,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
           strip.root,
           ctx.ui.row(findFaces.root, findObjects.root),
           status.root,
+          appliedLine(ctx, "detect"),
           objects.list,
           actions,
           note.root,
@@ -2051,7 +2094,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
               found = latest;
               showFound(false);
             }
-            if (task.state === "stopped" && latest) status.done(foundLine());
+            if (task.state !== "failed" && latest && status.root.hidden) status.done(foundLine());
           }
           syncState();
         }
@@ -2085,10 +2128,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
             for (const line of targets()) pixelateRegion(canvas, line);
             // A mosaic moves nothing: the layer stays with the new pixels.
             textResults.carry(entry, found);
-            const replaced = await replacePhoto(ctx, canvas, task, {
-              history: "Pixelate text",
-              done: "Pixelated",
-            });
+            const replaced = await replacePhoto(ctx, canvas, task, { history: "Pixelate text" });
             if (!replaced) textResults.drop(entry);
           } catch (error) {
             textResults.drop(entry);
@@ -2099,7 +2139,15 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
         }
 
         const card = ctx.ui.card({});
-        card.body.append(strip.root, run.root, status.root, output.root, actions, note.root);
+        card.body.append(
+          strip.root,
+          run.root,
+          status.root,
+          appliedLine(ctx, "text"),
+          output.root,
+          actions,
+          note.root,
+        );
         showFound(false);
         // Reopened, or after a pixelate: what was read is still here.
         if (textResults.get(entry)) status.done(foundLine());
@@ -2199,6 +2247,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
           action: "Remove the noise",
           working: "Removing the noise…",
           changes: "photo",
+          inPlace: "denoise",
           run: ({ tile }) =>
             ctx.entry.kind === "image"
               ? denoiseImage(ctx.entry.image, {
@@ -2210,8 +2259,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
                 })
               : Promise.reject(new Error("Denoise needs an image")),
           // In place: pixels map 1:1, so crop and mask edits stay valid.
-          finish: (result, task) =>
-            replacePhoto(ctx, result, task, { history: "Denoise", done: "Noise removed" }),
+          finish: (result, task) => replacePhoto(ctx, result, task, { history: "Denoise" }),
           failure: (error) => {
             const message = error instanceof Error ? error.message : "";
             return message.includes("input limit")

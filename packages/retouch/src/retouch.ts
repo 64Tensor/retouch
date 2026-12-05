@@ -481,6 +481,9 @@ export class Retouch {
   /** How each bake framed the pixels before it, to trace the result on the original. */
   private readonly framings = new WeakMap<ImageEntry, Framing[]>();
 
+  /** The tools that replaced each image's pixels, oldest first: Undo and Reset take them back. */
+  private readonly applied = new WeakMap<ImageEntry, string[]>();
+
   /** Keep the pristine source around the first time pixels get replaced. */
   private stashOriginal(entry: ImageEntry): void {
     if (!entry.original) {
@@ -543,6 +546,7 @@ export class Retouch {
     entry.original = undefined;
     this.reframed.delete(entry);
     this.framings.delete(entry);
+    this.applied.delete(entry);
     entry.edits = structuredClone(DEFAULT_EDITS);
     entry.edited = false;
     revokeThumbnailUrl(entry.thumbnailUrl);
@@ -561,12 +565,13 @@ export class Retouch {
    * to the non-destructive edit model, used by tools like ML erase. Edits
    * are preserved. If the entry is open in the editor, the editor remounts
    * on the new source with the same tool open, and the change is one undo
-   * step, named by `label`.
+   * step, named by `label`. `tool` says which tool made it, for its pane to
+   * say so (`ctx.applied`) until Undo or Reset takes it back.
    */
   async replaceImageSource(
     id: string,
     file: File,
-    options: { label?: string } = {},
+    options: { label?: string; tool?: string } = {},
   ): Promise<void> {
     const entry = this.media.get(id);
     if (entry?.kind !== "image") {
@@ -576,6 +581,9 @@ export class Retouch {
     const editing = this.viewState === "editor" && this.editingImageId === id;
     const before = editing ? this.editorView?.history() : null;
     this.stashOriginal(entry);
+    if (options.tool) {
+      this.applied.set(entry, [...(this.applied.get(entry) ?? []), options.tool]);
+    }
     revokeThumbnailUrl(entry.thumbnailUrl);
     entry.file = file;
     entry.image = image;
@@ -604,6 +612,7 @@ export class Retouch {
       original: entry.original,
       reframed: this.reframed.has(entry),
       framings: this.framings.get(entry) ?? [],
+      applied: this.applied.get(entry) ?? [],
     };
   }
 
@@ -617,6 +626,7 @@ export class Retouch {
     if (photo.reframed) this.reframed.add(entry);
     else this.reframed.delete(entry);
     this.framings.set(entry, photo.framings);
+    this.applied.set(entry, photo.applied);
     entry.edits = structuredClone(step.edits) as ImageEdits;
     revokeThumbnailUrl(entry.thumbnailUrl);
     entry.thumbnailUrl = createThumbnailUrl(entry.file);

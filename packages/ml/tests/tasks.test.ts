@@ -75,6 +75,7 @@ function context(tasks: TaskRegistry): ToolContext {
       }),
     preview: () => "",
     reveal: async () => () => {},
+    applied: () => 0,
     tasks: tasks.tasksFor(entry),
   };
 }

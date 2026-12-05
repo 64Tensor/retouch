@@ -573,6 +573,8 @@ export interface PhotoState {
   reframed: boolean;
   /** How each bake framed the pixels before it, oldest first. */
   framings: Framing[];
+  /** The tools that replaced these pixels (`replaceImageSource`'s `tool`), oldest first. */
+  applied: string[];
 }
 
 /** One undo step in the editor. */

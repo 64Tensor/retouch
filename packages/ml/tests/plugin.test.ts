@@ -51,6 +51,7 @@ function context(kind: "image" | "video" = "image"): ToolContext {
       }),
     preview: () => "",
     reveal: async () => () => {},
+    applied: () => 0,
     tasks: createTaskRegistry().tasksFor(entry),
   };
 }
