@@ -7,6 +7,12 @@ follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Up to 0.2.0 the packages were published as `@9tensor/retouch` and `@9tensor/retouch-ml`.
 
+## 0.6.1
+
+### Patch Changes
+
+- [#11](https://github.com/64Tensor/retouch/pull/11) [`90432a1`](https://github.com/64Tensor/retouch/commit/90432a1c5c8d80360650dd55de9078ea136821a4) Thanks [@64tensor-dev](https://github.com/64tensor-dev)! - `state:change` now fires with `{ from, to }` on every transition (drop zone, gallery, editor, destroyed). It was declared but never emitted.
+
 ## 0.6.0
 
 No changes in this release.
