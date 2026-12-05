@@ -7,6 +7,10 @@ follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Up to 0.2.0 the packages were published as `@9tensor/retouch` and `@9tensor/retouch-ml`.
 
+## 0.6.0
+
+No changes in this release.
+
 ## 0.5.1
 
 ### Patch Changes
