@@ -3,13 +3,17 @@ import {
   buildYoloxGrid,
   COCO_CLASSES,
   type Detection,
+  decodeDFine,
   decodeUltraFace,
   decodeYolox,
+  decodeYuNet,
   iou,
   nms,
   nmsByClass,
+  rgbaToDFineTensor,
   rgbaToUltraFaceTensor,
   rgbaToYoloxTensor,
+  yuNetCanvasSize,
 } from "../src/detect";
 
 const box = (x: number, y: number, w: number, h: number, score = 1): Detection => ({
@@ -158,5 +162,105 @@ describe("nmsByClass", () => {
     const kept = nmsByClass([a, b, c], 0.35);
     expect(kept).toHaveLength(2);
     expect(kept.map((k) => k.label).sort()).toEqual(["cat", "dog"]);
+  });
+});
+
+describe("yuNetCanvasSize", () => {
+  it("scales the longest side to 640 and pads both sides to multiples of 32", () => {
+    expect(yuNetCanvasSize(1024, 819)).toEqual({
+      width: 640,
+      height: 512,
+      scale: 0.625,
+      padWidth: 640,
+      padHeight: 512,
+    });
+    const tall = yuNetCanvasSize(300, 1000);
+    expect(tall.height).toBe(640);
+    expect(tall.width).toBe(192);
+    expect(tall.padWidth % 32).toBe(0);
+    expect(yuNetCanvasSize(100, 33, 100).padHeight).toBe(64);
+  });
+});
+
+describe("decodeYuNet", () => {
+  // A 64×32 padded canvas: stride 8 is 8×4 cells, 16 is 4×2, 32 is 2×1.
+  const outputs = (cell: number, cls: number, obj: number, bbox: number[]) => {
+    const o: Record<string, Float32Array> = {};
+    for (const [s, n] of [
+      [8, 32],
+      [16, 8],
+      [32, 2],
+    ]) {
+      o[`cls_${s}`] = new Float32Array(n);
+      o[`obj_${s}`] = new Float32Array(n);
+      o[`bbox_${s}`] = new Float32Array(n * 4);
+    }
+    o.cls_8[cell] = cls;
+    o.obj_8[cell] = obj;
+    o.bbox_8.set(bbox, cell * 4);
+    return o;
+  };
+
+  it("scores √(cls × obj) and decodes through cell and stride", () => {
+    // Cell 9 = column 1, row 1 at stride 8; wh = exp(0) · 8 = 8.
+    const [d] = decodeYuNet(outputs(9, 0.81, 1, [0.5, 0.5, 0, 0]), 64, 32, 1, 64, 32, 0.5);
+    expect(d.score).toBeCloseTo(0.9);
+    // Center (1.5·8, 1.5·8) = (12, 12), 8×8 → corner (8, 8).
+    expect(d.x).toBeCloseTo(8 / 64);
+    expect(d.y).toBeCloseTo(8 / 32);
+    expect(d.w).toBeCloseTo(8 / 64);
+    expect(d.h).toBeCloseTo(8 / 32);
+    expect(d.label).toBeUndefined();
+  });
+
+  it("maps back through the scale and clamps to the source", () => {
+    const [d] = decodeYuNet(outputs(0, 1, 1, [0, 0, Math.log(2), 0]), 64, 32, 0.5, 128, 64, 0.5);
+    // Center (0, 0), 16×8 canvas px → source (-16..16, -8..8) → clamped.
+    expect(d.x).toBe(0);
+    expect(d.y).toBe(0);
+    expect(d.w).toBeCloseTo(16 / 128);
+    expect(d.h).toBeCloseTo(8 / 64);
+  });
+
+  it("drops cells under the threshold and clamps scores to 0–1 first", () => {
+    expect(decodeYuNet(outputs(3, 0.2, 0.2, [0, 0, 0, 0]), 64, 32, 1, 64, 32, 0.5)).toEqual([]);
+    expect(decodeYuNet(outputs(3, 1.4, -1, [0, 0, 0, 0]), 64, 32, 1, 64, 32, 0.01)).toEqual([]);
+  });
+});
+
+describe("rgbaToDFineTensor", () => {
+  it("packs RGB planes scaled to 0–1", () => {
+    const t = rgbaToDFineTensor(new Uint8ClampedArray([255, 0, 51, 9, 0, 255, 102, 9]), 2);
+    expect(Array.from(t, (v) => Math.round(v * 1000) / 1000)).toEqual([1, 0, 0, 1, 0.2, 0.4]);
+  });
+});
+
+describe("decodeDFine", () => {
+  const logit = (p: number) => Math.log(p / (1 - p));
+
+  it("takes each query's best class, keeps those over the threshold, best first", () => {
+    const logits = new Float32Array([
+      logit(0.1),
+      logit(0.6),
+      logit(0.2), // query 0 → bicycle 0.6
+      logit(0.3),
+      logit(0.1),
+      logit(0.4), // query 1 → 0.4, dropped
+      logit(0.9),
+      logit(0.1),
+      logit(0.1), // query 2 → person 0.9
+    ]);
+    const boxes = new Float32Array([0.5, 0.5, 0.2, 0.4, 0.1, 0.1, 0.1, 0.1, 0.25, 0.75, 0.5, 0.5]);
+    const out = decodeDFine(logits, boxes, 3, 3, 0.5);
+    expect(out.map((d) => d.label)).toEqual(["person", "bicycle"]);
+    expect(out[0].score).toBeCloseTo(0.9);
+    expect(out[1].x).toBeCloseTo(0.4);
+    expect(out[1].y).toBeCloseTo(0.3);
+    expect(out[1].w).toBeCloseTo(0.2);
+    expect(out[1].h).toBeCloseTo(0.4);
+    // Clamped at the frame: cx 0.25 ± 0.25, cy 0.75 ± 0.25 → right/bottom 0.5/1.
+    for (const [k, v] of Object.entries({ x: 0, y: 0.5, w: 0.5, h: 0.5 })) {
+      expect(out[0][k as "x"]).toBeCloseTo(v);
+    }
   });
 });

@@ -11,11 +11,12 @@ keep these notices with your copies. A model you choose through `modelUrl` is yo
 [`third-party-models.json`](third-party-models.json) holds the same facts for tools, with every
 file's URL, size and SHA-256. Import it as `@64tensor/retouch-ml/third-party-models.json`.
 
-**Last checked: 2026-11-07.** This records what was read at source on that date. It isn't legal
+**Last checked: 2026-11-07; YuNet and D-FINE-N 2026-12-04.** This records what was read at source on that date. It isn't legal
 advice, and it comes with no warranty.
 
-64Tensor has not changed any of these files. Except for UltraFace, each is a third party's ONNX
-conversion or mirror rather than the model author's own file.
+Each file is a third party's ONNX conversion or mirror rather than the model author's own, with
+one exception: 64Tensor exported D-FINE-N from the authors' weights itself, because the public
+conversion was broken. 64Tensor has not changed any of the other files.
 
 ## Models
 
@@ -24,8 +25,8 @@ conversion or mirror rather than the model author's own file.
 | MODNet | Cutout | Apache-2.0 | [ZHKKKe/MODNet](https://github.com/ZHKKKe/MODNet) | [Xenova/modnet](https://huggingface.co/Xenova/modnet) at `fa2fa54` |
 | Real-ESRGAN x4plus | Upscale | BSD-3-Clause | [xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | [fernandotonon/QtMeshEditor-realesrgan-onnx](https://huggingface.co/fernandotonon/QtMeshEditor-realesrgan-onnx) at `766bac4` |
 | LaMa | Erase | Apache-2.0 | [advimman/lama](https://github.com/advimman/lama) | [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX) at `c3c0c9e` |
-| UltraFace RFB-320 | Detect (faces) | MIT | [Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) | [Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) at `dffdddd` |
-| YOLOX-nano | Detect (objects), Track | Apache-2.0 | [Megvii-BaseDetection/YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) | [hr16/yolox-onnx](https://huggingface.co/hr16/yolox-onnx) at `a124b32` |
+| YuNet | Detect (faces) | MIT | [ShiqiYu/libfacedetection.train](https://github.com/ShiqiYu/libfacedetection.train) | [opencv/opencv_zoo](https://github.com/opencv/opencv_zoo) at `26cc381` |
+| D-FINE-N | Detect (objects), Track | Apache-2.0 | [Peterande/D-FINE](https://github.com/Peterande/D-FINE) | [64Tensor/dfine-n-coco-onnx](https://huggingface.co/64Tensor/dfine-n-coco-onnx) at `fd1bebd` |
 | SlimSAM-77 | Select | Apache-2.0 | [czg1225/SlimSAM](https://github.com/czg1225/SlimSAM) | [Xenova/slimsam-77-uniform](https://huggingface.co/Xenova/slimsam-77-uniform) at `5850ab4` |
 | Depth Anything V2 Small | Depth | Apache-2.0 | [DepthAnything/Depth-Anything-V2](https://github.com/DepthAnything/Depth-Anything-V2) | [onnx-community/depth-anything-v2-small](https://huggingface.co/onnx-community/depth-anything-v2-small) at `4472b73` |
 | SCUNet real-PSNR | Denoise | Apache-2.0 or MIT | [cszn/SCUNet](https://github.com/cszn/SCUNet) | [Heliosoph/scunet-onnx](https://huggingface.co/Heliosoph/scunet-onnx) at `6d11417` |
@@ -36,7 +37,7 @@ conversion or mirror rather than the model author's own file.
 
 - **Real-ESRGAN x4plus:** The weights license is inferred from the author's repo license, not stated by the author.
 - **LaMa:** The weights license is inferred from the author's repo license, not stated by the author. The conversion's card describes a modified FourierUnit from a fork, and it is a third party's work, not 64Tensor's.
-- **UltraFace RFB-320:** The dataset's non-commercial, no-derivatives terms are the strictest in this list, and this is a face model.
+- **YuNet:** The dataset's non-commercial, no-derivatives terms are the strictest in this list, and this is a face model. The training repo is BSD-3-Clause; the MIT file in OpenCV Zoo is the license this copy carries.
 - **SCUNet real-PSNR:** The author hasn't said which of the two licenses covers these weights, so both notices are reproduced.
 
 ## Training data
@@ -51,8 +52,8 @@ This table says what is known, so you can decide for your own use.
 | Real-ESRGAN x4plus | DIV2K (part of DF2K) | The dataset's site says it is for academic research only, and that image copyright stays with the owners. ([source](https://data.vision.ee.ethz.ch/cvl/DIV2K/)) |
 | Real-ESRGAN x4plus | Flickr2K (part of DF2K), OST | Not read. |
 | LaMa | Places2 | The terms of use limit the images to non-commercial research and education, and bar distributing them. ([source](http://places2.csail.mit.edu/download-private.html)) |
-| UltraFace RFB-320 | WIDER FACE | The dataset's site lists a Creative Commons BY-NC-ND license. ([source](http://shuoyang1213.me/WIDERFACE/)) |
-| YOLOX-nano | COCO | Not read. |
+| YuNet | WIDER FACE | The dataset's site lists a Creative Commons BY-NC-ND license. ([source](http://shuoyang1213.me/WIDERFACE/)) |
+| D-FINE-N | COCO | Not read. |
 | SlimSAM-77 | SA-1B | Meta describes a research-only license on the dataset's page. The full text was not read. ([source](https://ai.meta.com/datasets/segment-anything/)) |
 | Depth Anything V2 Small | Virtual KITTI 2 | Listed as CC BY-NC-SA 3.0. ([source](https://europe.naverlabs.com/proxy-virtual-worlds-vkitti-2/)) |
 | Depth Anything V2 Small | ImageNet-21K, Places365, SA-1B and others named in the paper | Not read in full for this model. |
@@ -62,12 +63,12 @@ This table says what is known, so you can decide for your own use.
 
 ## Notices and license texts
 
-### MIT: UltraFace
+### MIT: YuNet
 
 ```text
 MIT License
 
-Copyright (c) 2019 linzai
+Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -159,7 +160,7 @@ authors' repos has a NOTICE file.
 
 - **MODNet** ([ZHKKKe/MODNet](https://github.com/ZHKKKe/MODNet)): The author's license file names no copyright holder.
 - **LaMa** ([advimman/lama](https://github.com/advimman/lama)): Copyright [2021] Samsung Research
-- **YOLOX-nano** ([Megvii-BaseDetection/YOLOX](https://github.com/Megvii-BaseDetection/YOLOX)): Copyright (c) 2021-2022 Megvii Inc. All rights reserved.
+- **D-FINE-N** ([Peterande/D-FINE](https://github.com/Peterande/D-FINE)): Copyright (c) 2024 The D-FINE Authors. All Rights Reserved. (from its source headers; the license file names no copyright holder)
 - **SlimSAM-77** ([czg1225/SlimSAM](https://github.com/czg1225/SlimSAM)): The author's license file names no copyright holder.
 - **Depth Anything V2 Small** ([DepthAnything/Depth-Anything-V2](https://github.com/DepthAnything/Depth-Anything-V2)): The author's license file names no copyright holder.
 - **SCUNet real-PSNR** ([cszn/SCUNet](https://github.com/cszn/SCUNet)): Copyright 2022 Kai Zhang (cskaizhang@gmail.com, https://cszn.github.io/). All rights reserved.

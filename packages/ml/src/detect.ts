@@ -1,25 +1,25 @@
 import { loadOrt, type RuntimeOptions, runResilient } from "./runtime";
 
 /**
- * Detection models. Faces: UltraFace (MIT, ~1.2 MB) — the RFB-320 export
- * decodes its priors in-graph, so the outputs are softmaxed scores [1,N,2]
- * and normalized corner boxes [1,N,4]; threshold + NMS is all that's left.
- * Objects: YOLOX-nano (Apache-2.0, ~3.5 MB) — raw per-anchor output
- * [1,3549,85] decoded here (xy = (pred+grid)·stride, wh = exp(pred)·stride,
- * score = objectness × class), 80 COCO classes.
+ * Detection models. Faces: YuNet (MIT, 0.23 MB) — anchor-free, per-stride
+ * cls/obj/bbox outputs decoded here (score = √(cls·obj), xy = (pred+cell)·
+ * stride, wh = exp(pred)·stride). It takes **BGR** CHW in raw 0–255 at any
+ * size; we draw the longest side at 640, top-left, padded to multiples of 32.
+ * Objects: D-FINE-N (Apache-2.0, ~15 MB) — 300 queries of per-class logits
+ * and center boxes, no NMS; it takes RGB CHW 0–1 squashed to 640×640.
  *
- * Conventions verified against the exports: UltraFace takes RGB CHW
- * normalized (v−127)/128 at a fixed squashed 320×240. YOLOX takes **BGR**
- * CHW in raw 0–255 (no normalization) on a 114-gray letterbox canvas,
- * image pasted top-left at ratio = min(416/w, 416/h) — BGR confirmed
- * empirically (person 0.90 vs 0.78 with RGB).
+ * The previous generation still works through `modelUrl`, told apart by its
+ * output names. UltraFace RFB-320 decodes its priors in-graph: softmaxed
+ * scores [1,N,2] and corner boxes [1,N,4] from RGB (v−127)/128 at a squashed
+ * 320×240. YOLOX-nano gives raw per-anchor output [1,3549,85] from **BGR**
+ * raw 0–255 on a 114-gray 416 letterbox, image pasted top-left.
  */
 
 export const DEFAULT_FACE_MODEL_URL =
-  "https://raw.githubusercontent.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB/dffdddda9794a50607cba8f318507a28c1c27cab/models/onnx/version-RFB-320.onnx";
+  "https://media.githubusercontent.com/media/opencv/opencv_zoo/26cc381e4d2594bb9f47a26eb8fd96c94a13660d/models/face_detection_yunet/face_detection_yunet_2026may.onnx";
 
 export const DEFAULT_OBJECT_MODEL_URL =
-  "https://huggingface.co/hr16/yolox-onnx/resolve/a124b32c3b7c5cebda1c7cd96178f0f9d2050125/yolox_nano.onnx";
+  "https://huggingface.co/64Tensor/dfine-n-coco-onnx/resolve/fd1bebdd631f017af8b67a88eca18a13ba9c5812/model.onnx";
 
 const INPUT_W = 320;
 const INPUT_H = 240;
@@ -27,6 +27,32 @@ const INPUT_H = 240;
 /** YOLOX-nano's fixed square input. */
 const YOLOX_SIZE = 416;
 const YOLOX_STRIDES = [8, 16, 32];
+
+/** YuNet's longest side: faces of ~10–300 px at this scale. */
+const YUNET_SIZE = 640;
+const YUNET_STRIDES = [8, 16, 32];
+
+/** D-FINE's square input. */
+const DFINE_SIZE = 640;
+
+/** Default score thresholds per model, from the WIDER FACE / COCO runs. */
+const ULTRAFACE_SCORE = 0.7;
+const YUNET_SCORE = 0.7;
+const YOLOX_SCORE = 0.35;
+const DFINE_SCORE = 0.5;
+/** Tracking needs surer boxes: at 0.5 D-FINE starts many short-lived tracks. */
+export const DFINE_TRACK_SCORE = 0.6;
+
+/**
+ * Which model a session holds, by its outputs: the face and object entry
+ * points accept either generation, so a `modelUrl` alone switches.
+ */
+function faceModelKind(outputNames: readonly string[]): "yunet" | "ultraface" {
+  return outputNames.includes("cls_8") ? "yunet" : "ultraface";
+}
+function objectModelKind(outputNames: readonly string[]): "dfine" | "yolox" {
+  return outputNames.includes("pred_boxes") ? "dfine" : "yolox";
+}
 
 /** The 80 COCO class names, in YOLOX output order. */
 export const COCO_CLASSES = [
@@ -125,17 +151,17 @@ export interface Detection {
 
 export interface DetectFacesOptions extends RuntimeOptions {
   modelUrl?: string;
-  /** Minimum face probability. Defaults to 0.7. */
+  /** Minimum face score. Defaults to 0.7. */
   scoreThreshold?: number;
-  /** NMS overlap threshold. Defaults to 0.35. */
+  /** NMS overlap threshold. Defaults to 0.3 for YuNet, 0.35 for UltraFace. */
   iouThreshold?: number;
 }
 
 export interface DetectObjectsOptions extends RuntimeOptions {
   modelUrl?: string;
-  /** Minimum objectness × class score. Defaults to 0.35. */
+  /** Minimum class score. Defaults to 0.5 for D-FINE, 0.35 for YOLOX. */
   scoreThreshold?: number;
-  /** NMS overlap threshold (applied per class). Defaults to 0.45. */
+  /** YOLOX's per-class NMS overlap threshold. Defaults to 0.45. D-FINE needs none. */
   iouThreshold?: number;
 }
 
@@ -289,6 +315,125 @@ export function decodeYolox(
   return out;
 }
 
+/**
+ * YuNet's input: longest side → `size`, the canvas padded bottom/right up to
+ * multiples of 32 (the strides divide it evenly).
+ */
+export function yuNetCanvasSize(
+  srcWidth: number,
+  srcHeight: number,
+  size = YUNET_SIZE,
+): { width: number; height: number; scale: number; padWidth: number; padHeight: number } {
+  const scale = size / Math.max(srcWidth, srcHeight, 1);
+  const width = Math.max(1, Math.round(srcWidth * scale));
+  const height = Math.max(1, Math.round(srcHeight * scale));
+  const pad = (v: number) => Math.ceil(v / 32) * 32;
+  return { width, height, scale, padWidth: pad(width), padHeight: pad(height) };
+}
+
+/**
+ * Decode YuNet's per-stride outputs (`cls_8`, `obj_8`, `bbox_8`, …) into
+ * thresholded candidate boxes, normalized 0–1 over the source (still
+ * overlapping — run `nms` after). Score = √(cls × obj); xy = (pred + cell)
+ * · stride, wh = exp(pred) · stride, as OpenCV's FaceDetectorYN decodes.
+ */
+export function decodeYuNet(
+  outputs: Record<string, Float32Array>,
+  padWidth: number,
+  padHeight: number,
+  scale: number,
+  srcWidth: number,
+  srcHeight: number,
+  scoreThreshold: number,
+): Detection[] {
+  const out: Detection[] = [];
+  for (const s of YUNET_STRIDES) {
+    const cls = outputs[`cls_${s}`];
+    const obj = outputs[`obj_${s}`];
+    const bbox = outputs[`bbox_${s}`];
+    if (!cls || !obj || !bbox) continue;
+    const cols = padWidth / s;
+    const count = cols * (padHeight / s);
+    for (let i = 0; i < count; i++) {
+      const score = Math.sqrt(Math.min(Math.max(cls[i], 0), 1) * Math.min(Math.max(obj[i], 0), 1));
+      if (score < scoreThreshold) continue;
+      const cx = ((i % cols) + bbox[i * 4]) * s;
+      const cy = (Math.floor(i / cols) + bbox[i * 4 + 1]) * s;
+      const w = Math.exp(bbox[i * 4 + 2]) * s;
+      const h = Math.exp(bbox[i * 4 + 3]) * s;
+      const x0 = Math.max(0, (cx - w / 2) / scale);
+      const y0 = Math.max(0, (cy - h / 2) / scale);
+      const x1 = Math.min(srcWidth, (cx + w / 2) / scale);
+      const y1 = Math.min(srcHeight, (cy + h / 2) / scale);
+      if (x1 <= x0 || y1 <= y0) continue;
+      out.push({
+        x: x0 / srcWidth,
+        y: y0 / srcHeight,
+        w: (x1 - x0) / srcWidth,
+        h: (y1 - y0) / srcHeight,
+        score,
+      });
+    }
+  }
+  return out;
+}
+
+/** RGBA bytes → D-FINE tensor data: RGB CHW, 0–1 (no mean/std). */
+export function rgbaToDFineTensor(data: Uint8ClampedArray, pixelCount: number): Float32Array {
+  const chw = new Float32Array(pixelCount * 3);
+  for (let p = 0; p < pixelCount; p++) {
+    chw[p] = data[p * 4] / 255;
+    chw[pixelCount + p] = data[p * 4 + 1] / 255;
+    chw[pixelCount * 2 + p] = data[p * 4 + 2] / 255;
+  }
+  return chw;
+}
+
+/**
+ * Decode D-FINE's queries: per query the best class by sigmoid score, boxes
+ * as normalized cx/cy/w/h. The image was squashed to the square input, so
+ * normalized boxes map straight back onto the source. One box per query —
+ * the model was trained to give each object one, so there's no NMS.
+ */
+export function decodeDFine(
+  logits: Float32Array,
+  boxes: Float32Array,
+  queries: number,
+  classes: number,
+  scoreThreshold: number,
+): Detection[] {
+  const out: Detection[] = [];
+  // sigmoid is monotonic: compare logits, take one exp per query.
+  const minLogit = Math.log(scoreThreshold / (1 - scoreThreshold));
+  for (let q = 0; q < queries; q++) {
+    let best = 0;
+    let bestLogit = -Infinity;
+    for (let c = 0; c < classes; c++) {
+      const l = logits[q * classes + c];
+      if (l > bestLogit) {
+        bestLogit = l;
+        best = c;
+      }
+    }
+    if (bestLogit < minLogit) continue;
+    const [cx, cy, w, h] = [boxes[q * 4], boxes[q * 4 + 1], boxes[q * 4 + 2], boxes[q * 4 + 3]];
+    const x0 = Math.max(0, cx - w / 2);
+    const y0 = Math.max(0, cy - h / 2);
+    const x1 = Math.min(1, cx + w / 2);
+    const y1 = Math.min(1, cy + h / 2);
+    if (x1 <= x0 || y1 <= y0) continue;
+    out.push({
+      x: x0,
+      y: y0,
+      w: x1 - x0,
+      h: y1 - y0,
+      score: 1 / (1 + Math.exp(-bestLogit)),
+      label: COCO_CLASSES[best],
+    });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+
 /** NMS per class: boxes of different labels never suppress each other. */
 export function nmsByClass(detections: Detection[], iouThreshold: number): Detection[] {
   const byLabel = new Map<string, Detection[]>();
@@ -303,47 +448,94 @@ export function nmsByClass(detections: Detection[], iouThreshold: number): Detec
   return kept.sort((a, b) => b.score - a.score);
 }
 
+function sourceSize(source: HTMLImageElement | HTMLCanvasElement): [number, number] {
+  return "naturalWidth" in source
+    ? [source.naturalWidth, source.naturalHeight]
+    : [source.width, source.height];
+}
+
+/** Draw `source` onto a fresh canvas and read its pixels back. */
+function pixels(
+  source: HTMLImageElement | HTMLCanvasElement,
+  canvasWidth: number,
+  canvasHeight: number,
+  drawWidth: number,
+  drawHeight: number,
+  fill?: string,
+): Uint8ClampedArray {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvasWidth;
+  canvas.height = canvasHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("[Retouch ML] Failed to create canvas context");
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+  }
+  ctx.drawImage(source, 0, 0, drawWidth, drawHeight);
+  return ctx.getImageData(0, 0, canvasWidth, canvasHeight).data;
+}
+
 /** Detect COCO objects in an image or canvas. Boxes come back normalized 0–1. */
-export async function detectObjects(
+export function detectObjects(
   source: HTMLImageElement | HTMLCanvasElement,
   options: DetectObjectsOptions = {},
 ): Promise<Detection[]> {
-  const srcW = "naturalWidth" in source ? source.naturalWidth : source.width;
-  const srcH = "naturalHeight" in source ? source.naturalHeight : source.height;
+  return findObjects(source, options, DFINE_SCORE);
+}
+
+/** `detectObjects` with D-FINE's default threshold chosen by the caller. */
+export async function findObjects(
+  source: HTMLImageElement | HTMLCanvasElement,
+  options: DetectObjectsOptions,
+  dfineScore: number,
+): Promise<Detection[]> {
+  const [srcW, srcH] = sourceSize(source);
   if (srcW < 2 || srcH < 2) return [];
 
-  const ratio = Math.min(YOLOX_SIZE / srcW, YOLOX_SIZE / srcH);
-  const canvas = document.createElement("canvas");
-  canvas.width = YOLOX_SIZE;
-  canvas.height = YOLOX_SIZE;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("[Retouch ML] Failed to create canvas context");
-  ctx.fillStyle = "rgb(114, 114, 114)";
-  ctx.fillRect(0, 0, YOLOX_SIZE, YOLOX_SIZE);
-  ctx.drawImage(source, 0, 0, Math.round(srcW * ratio), Math.round(srcH * ratio));
-  const data = ctx.getImageData(0, 0, YOLOX_SIZE, YOLOX_SIZE).data;
-
   const ort = await loadOrt();
-  const input = new ort.Tensor("float32", rgbaToYoloxTensor(data, YOLOX_SIZE * YOLOX_SIZE), [
-    1,
-    3,
-    YOLOX_SIZE,
-    YOLOX_SIZE,
-  ]);
+  const ratio = Math.min(YOLOX_SIZE / srcW, YOLOX_SIZE / srcH);
   const { session, results } = await runResilient(
     options.modelUrl ?? DEFAULT_OBJECT_MODEL_URL,
     options,
-    (s) => ({ [s.inputNames[0]]: input }),
+    (s) => {
+      if (objectModelKind(s.outputNames) === "dfine") {
+        const data = pixels(source, DFINE_SIZE, DFINE_SIZE, DFINE_SIZE, DFINE_SIZE);
+        const tensor = rgbaToDFineTensor(data, DFINE_SIZE * DFINE_SIZE);
+        return {
+          [s.inputNames[0]]: new ort.Tensor("float32", tensor, [1, 3, DFINE_SIZE, DFINE_SIZE]),
+        };
+      }
+      const w = Math.round(srcW * ratio);
+      const h = Math.round(srcH * ratio);
+      const data = pixels(source, YOLOX_SIZE, YOLOX_SIZE, w, h, "rgb(114, 114, 114)");
+      const tensor = rgbaToYoloxTensor(data, YOLOX_SIZE * YOLOX_SIZE);
+      return {
+        [s.inputNames[0]]: new ort.Tensor("float32", tensor, [1, 3, YOLOX_SIZE, YOLOX_SIZE]),
+      };
+    },
   );
-  const output = results[session.outputNames[0]].data as Float32Array;
 
+  if (objectModelKind(session.outputNames) === "dfine") {
+    const logits = results.logits;
+    const boxes = results.pred_boxes;
+    const [, queries, classes] = logits.dims as number[];
+    return decodeDFine(
+      logits.data as Float32Array,
+      boxes.data as Float32Array,
+      queries,
+      classes,
+      options.scoreThreshold ?? dfineScore,
+    );
+  }
+  const output = results[session.outputNames[0]].data as Float32Array;
   const candidates = decodeYolox(
     output,
     buildYoloxGrid(),
     ratio,
     srcW,
     srcH,
-    options.scoreThreshold ?? 0.35,
+    options.scoreThreshold ?? YOLOX_SCORE,
   );
   return nmsByClass(candidates, options.iouThreshold ?? 0.45);
 }
@@ -353,39 +545,50 @@ export async function detectFaces(
   source: HTMLImageElement | HTMLCanvasElement,
   options: DetectFacesOptions = {},
 ): Promise<Detection[]> {
-  const srcW = "naturalWidth" in source ? source.naturalWidth : source.width;
-  const srcH = "naturalHeight" in source ? source.naturalHeight : source.height;
+  const [srcW, srcH] = sourceSize(source);
   if (srcW < 2 || srcH < 2) return [];
 
-  const canvas = document.createElement("canvas");
-  canvas.width = INPUT_W;
-  canvas.height = INPUT_H;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("[Retouch ML] Failed to create canvas context");
-  ctx.drawImage(source, 0, 0, INPUT_W, INPUT_H);
-  const data = ctx.getImageData(0, 0, INPUT_W, INPUT_H).data;
-
   const ort = await loadOrt();
-  const input = new ort.Tensor("float32", rgbaToUltraFaceTensor(data, INPUT_W * INPUT_H), [
-    1,
-    3,
-    INPUT_H,
-    INPUT_W,
-  ]);
+  const yu = yuNetCanvasSize(srcW, srcH);
   const { session, results } = await runResilient(
     options.modelUrl ?? DEFAULT_FACE_MODEL_URL,
     options,
-    (s) => ({ [s.inputNames[0]]: input }),
+    (s) => {
+      if (faceModelKind(s.outputNames) === "yunet") {
+        // The padding stays transparent black: zeros, as OpenCV pads.
+        const data = pixels(source, yu.padWidth, yu.padHeight, yu.width, yu.height);
+        const tensor = rgbaToYoloxTensor(data, yu.padWidth * yu.padHeight); // BGR, raw 0–255
+        return {
+          [s.inputNames[0]]: new ort.Tensor("float32", tensor, [1, 3, yu.padHeight, yu.padWidth]),
+        };
+      }
+      const data = pixels(source, INPUT_W, INPUT_H, INPUT_W, INPUT_H);
+      const tensor = rgbaToUltraFaceTensor(data, INPUT_W * INPUT_H);
+      return { [s.inputNames[0]]: new ort.Tensor("float32", tensor, [1, 3, INPUT_H, INPUT_W]) };
+    },
   );
+
+  if (faceModelKind(session.outputNames) === "yunet") {
+    const outputs: Record<string, Float32Array> = {};
+    for (const name of session.outputNames) outputs[name] = results[name].data as Float32Array;
+    const candidates = decodeYuNet(
+      outputs,
+      yu.padWidth,
+      yu.padHeight,
+      yu.scale,
+      srcW,
+      srcH,
+      options.scoreThreshold ?? YUNET_SCORE,
+    );
+    return nms(candidates, options.iouThreshold ?? 0.3);
+  }
   const scores = results[session.outputNames[0]];
   const boxes = results[session.outputNames[1]];
-  const count = (scores.dims as number[])[1];
-
   const candidates = decodeUltraFace(
     scores.data as Float32Array,
     boxes.data as Float32Array,
-    count,
-    options.scoreThreshold ?? 0.7,
+    (scores.dims as number[])[1],
+    options.scoreThreshold ?? ULTRAFACE_SCORE,
   );
   return nms(candidates, options.iouThreshold ?? 0.35);
 }

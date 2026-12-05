@@ -1372,7 +1372,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
     const detectOptions = options.detect ?? {};
     const objectOptions = detectOptions.objects ?? {};
     // One download for both: faces and objects are a click apart.
-    const model = spec("UltraFace (faces) and YOLOX-nano (objects)", 4.9, [
+    const model = spec("YuNet (faces) and D-FINE-N (objects)", 15.7, [
       [detectOptions.modelUrl, DEFAULT_FACE_MODEL_URL],
       [objectOptions.modelUrl, DEFAULT_OBJECT_MODEL_URL],
     ]);
@@ -1657,7 +1657,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
 
   if (options.track !== false) {
     const trackOptions = options.track ?? {};
-    const model = spec("YOLOX-nano", 3.7, [[trackOptions.modelUrl, DEFAULT_OBJECT_MODEL_URL]]);
+    const model = spec("D-FINE-N", 15.5, [[trackOptions.modelUrl, DEFAULT_OBJECT_MODEL_URL]]);
     registerAi(model, {
       id: "track",
       label: "Track",

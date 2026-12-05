@@ -296,7 +296,7 @@ describe("ML tool panes", () => {
     pane.onActivate?.();
     await flush();
     expect(action(pane)?.textContent).toBe("Track objects");
-    expect(model(pane).detail).toBe("3.7 MB");
+    expect(model(pane).detail).toBe("16 MB");
     expect(pane.root.querySelector<HTMLElement>(".rt-list")?.hidden).toBe(true);
     expect(
       [...pane.root.querySelectorAll(".rt-dock__group .rt-dock__chip")].map((b) => b.textContent),
