@@ -123,6 +123,7 @@ function context(): ToolContext {
       }),
     preview: () => "",
     reveal: async () => () => {},
+    applied: () => 0,
     tasks: createTaskRegistry().tasksFor(entry),
   };
 }

@@ -1195,6 +1195,7 @@ export function createEditor(options: EditorOptions): EditorHandle {
       });
     },
     reveal: (result) => revealResult(result),
+    applied: (tool) => options.photo?.().applied.filter((t) => t === tool).length ?? 0,
     tasks: tasks.tasksFor(entry),
   };
 

@@ -67,6 +67,12 @@ export interface ToolContext {
    */
   reveal(result: HTMLCanvasElement | HTMLImageElement): Promise<() => void>;
   /**
+   * How many of the photo's pixel changes `tool` made (`replaceImageSource`
+   * with its `tool`), as the photo is now: Undo and Reset take them back.
+   * A pane says its effect is already in the photo with it.
+   */
+  applied(tool: string): number;
+  /**
    * Background work: a task shows in the editor's header while it runs,
    * whichever tool is open, with Stop. Starting one that can't run alongside
    * another (either changes the photo) asks first whether to stop that one.
