@@ -50,15 +50,19 @@ export {
   type DetectFacesOptions,
   type Detection,
   type DetectObjectsOptions,
+  decodeDFine,
   decodeUltraFace,
   decodeYolox,
+  decodeYuNet,
   detectFaces,
   detectObjects,
   iou,
   nms,
   nmsByClass,
+  rgbaToDFineTensor,
   rgbaToUltraFaceTensor,
   rgbaToYoloxTensor,
+  yuNetCanvasSize,
 } from "./detect";
 export { createEraseSurface, type EraseSurfaceHandle } from "./erase-tool";
 export {

@@ -101,12 +101,12 @@ license audit behind the ML and advanced-feature rows is in
 | ✅ | — | M1 Cutout — MODNet background removal (any BiRefNet export via `modelUrl`) |
 | ✅ | — | M2 Upscale — tiled Real-ESRGAN 4× |
 | ✅ | — | M3 Erase — LaMa heal brush, in place |
-| ✅ | — | M4 Detect — UltraFace faces + YOLOX-nano objects → masks, privacy pixelate, crop-to-boxes |
+| ✅ | — | M4 Detect — YuNet faces + D-FINE-N objects (UltraFace + YOLOX-nano before 0.6) → masks, privacy pixelate, crop-to-boxes |
 | ✅ | — | M5 Select — SlimSAM click-to-segment → cut out / erase object |
 | ✅ | — | M6 Depth — Depth Anything V2 Small bokeh, click-to-focus + aperture |
 | ✅ | — | M7 Denoise — SCUNet real-noise removal |
 | ✅ | — | Runtime: WebGPU → WASM fallback, worker inference, Cache API weights, revision-pinned default URLs |
-| ⬜ | P1 | M8 Face restoration — model undecided (GFPGAN is no longer cleared; RestoreFormer++ pending a decision on FFHQ's terms), UltraFace crop + paste-back |
+| ⬜ | P1 | M8 Face restoration — model undecided (GFPGAN is no longer cleared; RestoreFormer++ pending a decision on FFHQ's terms), YuNet crop + paste-back |
 | ⬜ | P3 | Colorize (DDColor — licensed tiny exports exist now; waiting on a decision about ImageNet's terms) · video matting (MODNet per frame) · face-aware retouch (Face Mesh) · open-vocab detection (OWL-ViT) |
 
 ## H. Ambitious / later

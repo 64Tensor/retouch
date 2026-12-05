@@ -29,15 +29,16 @@ through the plugin API and ride its edit model.
   ~67 MB), run tile-by-tile with overlap so seams never show. WebGPU when the
   device can take it, automatic WASM fallback when a kernel fails mid-run.
   Inputs are capped at a 2048px long edge; transparency is preserved.
-- **Detect (faces + objects)** — UltraFace (MIT, ~1.2 MB) for faces and
-  YOLOX-nano (Apache-2.0, ~3.5 MB) for 80 COCO object classes with labeled
-  boxes. Either feeds three one-click actions: add a radial mask per box
-  (tune it in the Masks tool), **pixelate** for privacy (replaces the image
-  in place), or **crop to the detected boxes**. Mask/crop actions ride the
+- **Detect (faces + objects)** — YuNet (MIT, 0.23 MB) for faces and
+  D-FINE-N (Apache-2.0, ~15 MB) for 80 COCO object classes with labeled
+  boxes; UltraFace and YOLOX-nano files still work through `modelUrl`.
+  Either feeds three one-click actions: add a radial mask per box (tune it
+  in the Masks tool), **pixelate** for privacy (replaces the image in
+  place), or **crop to the detected boxes**. Mask/crop actions ride the
   non-destructive edit model, so they undo like any other edit. What it finds
   is a layer over the photo: point at a box or its row to bring it forward,
   and pick one to act on it alone.
-- **Track (video)** — the same YOLOX-nano, run on a video's frames, with a
+- **Track (video)** — the same D-FINE-N, run on a video's frames, with a
   tracker that follows each object from the frame it enters to the frame it
   leaves under one number. Boxes match by overlap with where each track is
   heading; a class the detector wavers on (bicycle or motorcycle) doesn't
@@ -160,11 +161,11 @@ installMlTools(retouch, {
   upscale: { tileSize: 64, tileOverlap: 8, maxInputDim: 2048 },
   denoise: { tileSize: 192, tileOverlap: 16, maxInputDim: 2048 },
   erase:   { modelUrl },                              // LaMa inpainting (also backs Select → Erase object)
-  detect:  { scoreThreshold: 0.7, iouThreshold: 0.35, // faces (UltraFace)
-             objects: { scoreThreshold: 0.35, iouThreshold: 0.45 } }, // YOLOX
+  detect:  { scoreThreshold: 0.7, iouThreshold: 0.3,  // faces (YuNet)
+             objects: { scoreThreshold: 0.5 } },        // D-FINE-N
   select:  { encoderUrl, decoderUrl },
   text:    { detectorUrl, recognizerUrl, dictionaryUrl, maxSide: 1280, minScore: 0.5 },
-  track:   { fps: 6, minSize: 0.04, scoreThreshold: 0.35, matchThreshold: 0.2 }, // YOLOX + tracker
+  track:   { fps: 6, minSize: 0.04, scoreThreshold: 0.6, matchThreshold: 0.2 }, // D-FINE-N + tracker
   depth:   { modelUrl },
   openResults: true,
 });
@@ -181,8 +182,8 @@ Upscale, and Select's **Cut out** — in the editor as soon as they finish; pass
 
 ## Self-hosting
 
-By default, model weights load from the Hugging Face CDN (UltraFace from its
-author's GitHub repo) and the ONNX Runtime `.wasm` binaries from jsDelivr. To
+By default, model weights load from the Hugging Face CDN (YuNet from OpenCV
+Zoo on GitHub) and the ONNX Runtime `.wasm` binaries from jsDelivr. To
 stay fully first-party, host both yourself:
 
 ```ts
@@ -191,10 +192,10 @@ installMlTools(retouch, {
   upscale: { modelUrl: "https://your.cdn/models/realesrgan-x4plus.onnx" },
   erase: { modelUrl: "https://your.cdn/models/lama_fp32.onnx" },
   detect: {
-    modelUrl: "https://your.cdn/models/ultraface-rfb-320.onnx",
-    objects: { modelUrl: "https://your.cdn/models/yolox_nano.onnx" },
+    modelUrl: "https://your.cdn/models/yunet.onnx",
+    objects: { modelUrl: "https://your.cdn/models/dfine-n.onnx" },
   },
-  track: { modelUrl: "https://your.cdn/models/yolox_nano.onnx" },
+  track: { modelUrl: "https://your.cdn/models/dfine-n.onnx" },
   select: { encoderUrl: "https://your.cdn/models/sam-encoder.onnx", decoderUrl: "https://your.cdn/models/sam-decoder.onnx" },
   depth: { modelUrl: "https://your.cdn/models/depth-anything-v2-small.onnx" },
   text: {
@@ -211,8 +212,9 @@ installMlTools(retouch, {
 
 Default model URLs are pinned to a commit of the repo that serves them, so a
 later change there can never alter what your users download; the
-`DEFAULT_*_MODEL_URL` constants expose them. Except for UltraFace, those repos
-are third-party ONNX conversions or mirrors, not the model authors' own.
+`DEFAULT_*_MODEL_URL` constants expose them. Those repos are third-party ONNX
+conversions or mirrors, not the model authors' own, except D-FINE-N, which
+64Tensor exported from the authors' weights.
 `wasmPaths` is page-global —
 setting it in any tool's options applies to every session. `executionProviders`
 (default `["webgpu", "wasm"]`) sets the preference order; a run that fails on
@@ -241,15 +243,15 @@ no weights, and each model keeps its own license.
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) has their copyright lines and
 license texts, and [`third-party-models.json`](third-party-models.json) has each
 file's pinned URL, SHA-256, license evidence and training data, checked at
-source on 2026-11-07.
+source on 2026-11-07 (YuNet and D-FINE-N on 2026-12-04).
 
 | Default model | License |
 |---|---|
 | MODNet | Apache-2.0 |
 | Real-ESRGAN x4plus | BSD-3-Clause, inferred from the author's repo |
 | LaMa | Apache-2.0, inferred from the author's repo |
-| UltraFace | MIT |
-| YOLOX-nano | Apache-2.0 |
+| YuNet | MIT |
+| D-FINE-N | Apache-2.0 |
 | SlimSAM-77 | Apache-2.0 |
 | Depth Anything V2 Small | Apache-2.0 |
 | SCUNet | Apache-2.0 or MIT: the author's sources differ, so both notices ship |
@@ -258,7 +260,7 @@ source on 2026-11-07.
 ONNX Runtime Web is MIT.
 
 These licenses don't settle training data. Several models were trained on
-datasets whose terms limit commercial use, such as WIDER FACE (UltraFace),
+datasets whose terms limit commercial use, such as WIDER FACE (YuNet),
 Places2 (LaMa) and DIV2K (Real-ESRGAN), and whether those terms reach the weights
 is an unsettled legal question. If that matters for your product, read the
 notices and ask your counsel. See `docs/ADVANCED-FEATURES.md` in the repo root

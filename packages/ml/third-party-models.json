@@ -40,7 +40,9 @@
       "license": "BSD-3-Clause",
       "licenseEvidence": "The author's repo is BSD-3-Clause and publishes the weights as its own release assets. It makes no separate statement about the weights.",
       "authorRepo": "https://github.com/xinntao/Real-ESRGAN",
-      "copyrightLines": ["Copyright (c) 2021, Xintao Wang"],
+      "copyrightLines": [
+        "Copyright (c) 2021, Xintao Wang"
+      ],
       "pinRepo": "https://huggingface.co/fernandotonon/QtMeshEditor-realesrgan-onnx",
       "pinRevision": "766bac4b35aaeefe85a065ece8ee2f827b1314d8",
       "isAuthorRepo": false,
@@ -77,7 +79,9 @@
       "license": "Apache-2.0",
       "licenseEvidence": "The author's repo is Apache-2.0. It makes no separate statement about the weights. The pinned conversion is tagged apache-2.0 and has no license file.",
       "authorRepo": "https://github.com/advimman/lama",
-      "copyrightLines": ["Copyright [2021] Samsung Research"],
+      "copyrightLines": [
+        "Copyright [2021] Samsung Research"
+      ],
       "pinRepo": "https://huggingface.co/Carve/LaMa-ONNX",
       "pinRevision": "c3c0c9e468934d62e79c329e35d82dd09ff8c444",
       "isAuthorRepo": false,
@@ -104,22 +108,24 @@
       "checkedAt": "2026-11-07"
     },
     {
-      "id": "ultraface",
-      "model": "UltraFace RFB-320",
+      "id": "yunet",
+      "model": "YuNet",
       "feature": "Detect (faces)",
       "license": "MIT",
-      "licenseEvidence": "This file comes from the author's own MIT-licensed repo, at the pinned commit.",
-      "authorRepo": "https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB",
-      "copyrightLines": ["Copyright (c) 2019 linzai"],
-      "pinRepo": "https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB",
-      "pinRevision": "dffdddda9794a50607cba8f318507a28c1c27cab",
-      "isAuthorRepo": true,
+      "licenseEvidence": "OpenCV Zoo's face_detection_yunet folder, which holds this file, has its own MIT license file.",
+      "authorRepo": "https://github.com/ShiqiYu/libfacedetection.train",
+      "copyrightLines": [
+        "Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>"
+      ],
+      "pinRepo": "https://github.com/opencv/opencv_zoo",
+      "pinRevision": "26cc381e4d2594bb9f47a26eb8fd96c94a13660d",
+      "isAuthorRepo": false,
       "files": [
         {
           "constant": "DEFAULT_FACE_MODEL_URL",
-          "url": "https://raw.githubusercontent.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB/dffdddda9794a50607cba8f318507a28c1c27cab/models/onnx/version-RFB-320.onnx",
-          "size": 1270727,
-          "sha256": "34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017"
+          "url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/26cc381e4d2594bb9f47a26eb8fd96c94a13660d/models/face_detection_yunet/face_detection_yunet_2026may.onnx",
+          "size": 229738,
+          "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0"
         }
       ],
       "trainingData": [
@@ -131,27 +137,30 @@
         }
       ],
       "openPoints": [
-        "The dataset's non-commercial, no-derivatives terms are the strictest in this list, and this is a face model."
+        "The dataset's non-commercial, no-derivatives terms are the strictest in this list, and this is a face model.",
+        "The training repo is BSD-3-Clause; the MIT file in OpenCV Zoo is the license this copy carries."
       ],
-      "checkedAt": "2026-11-07"
+      "checkedAt": "2026-12-04"
     },
     {
-      "id": "yolox-nano",
-      "model": "YOLOX-nano",
+      "id": "d-fine-n",
+      "model": "D-FINE-N",
       "feature": "Detect (objects), Track",
       "license": "Apache-2.0",
-      "licenseEvidence": "The author's repo is Apache-2.0 and publishes the weights as its release assets. The pinned mirror is tagged apache-2.0 and has no license file.",
-      "authorRepo": "https://github.com/Megvii-BaseDetection/YOLOX",
-      "copyrightLines": ["Copyright (c) 2021-2022 Megvii Inc. All rights reserved."],
-      "pinRepo": "https://huggingface.co/hr16/yolox-onnx",
-      "pinRevision": "a124b32c3b7c5cebda1c7cd96178f0f9d2050125",
+      "licenseEvidence": "The authors' repo is Apache-2.0, and the transformers port of their weights is tagged apache-2.0. 64Tensor exported this ONNX file from that port; the export script is in the pinned repo.",
+      "authorRepo": "https://github.com/Peterande/D-FINE",
+      "copyrightLines": [
+        "Copyright (c) 2024 The D-FINE Authors. All Rights Reserved."
+      ],
+      "pinRepo": "https://huggingface.co/64Tensor/dfine-n-coco-onnx",
+      "pinRevision": "fd1bebdd631f017af8b67a88eca18a13ba9c5812",
       "isAuthorRepo": false,
       "files": [
         {
           "constant": "DEFAULT_OBJECT_MODEL_URL",
-          "url": "https://huggingface.co/hr16/yolox-onnx/resolve/a124b32c3b7c5cebda1c7cd96178f0f9d2050125/yolox_nano.onnx",
-          "size": 3659407,
-          "sha256": "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d"
+          "url": "https://huggingface.co/64Tensor/dfine-n-coco-onnx/resolve/fd1bebdd631f017af8b67a88eca18a13ba9c5812/model.onnx",
+          "size": 15476862,
+          "sha256": "8db45409f6bc2b6810768edbb6ee412ccca771ef4fe395c1804a0bc1983e09da"
         }
       ],
       "trainingData": [
@@ -162,7 +171,7 @@
         }
       ],
       "openPoints": [],
-      "checkedAt": "2026-11-07"
+      "checkedAt": "2026-12-04"
     },
     {
       "id": "slimsam-77",
@@ -284,7 +293,9 @@
       "license": "Apache-2.0",
       "licenseEvidence": "PaddleOCR is Apache-2.0. RapidOCR, which made this conversion, says copyright in the weights stays with the PaddleOCR rights holders and that conversions stay under Apache-2.0.",
       "authorRepo": "https://github.com/PaddlePaddle/PaddleOCR",
-      "copyrightLines": ["Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved."],
+      "copyrightLines": [
+        "Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved."
+      ],
       "pinRepo": "https://huggingface.co/SWHL/RapidOCR",
       "pinRevision": "1cfba2e90fc938db55889873735088de210cc173",
       "isAuthorRepo": false,
@@ -313,7 +324,9 @@
       "license": "Apache-2.0",
       "licenseEvidence": "PaddleOCR is Apache-2.0, and PaddlePaddle's model card for the Latin recognizer says the same. The pinned conversion is tagged apache-2.0 and has no license file.",
       "authorRepo": "https://github.com/PaddlePaddle/PaddleOCR",
-      "copyrightLines": ["Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved."],
+      "copyrightLines": [
+        "Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved."
+      ],
       "pinRepo": "https://huggingface.co/monkt/paddleocr-onnx",
       "pinRevision": "7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65",
       "isAuthorRepo": false,

@@ -1,4 +1,10 @@
-import { type Detection, type DetectObjectsOptions, detectObjects, iou } from "./detect";
+import {
+  type Detection,
+  type DetectObjectsOptions,
+  DFINE_TRACK_SCORE,
+  findObjects,
+  iou,
+} from "./detect";
 import type { Point } from "./ocr";
 
 /**
@@ -195,6 +201,8 @@ export interface TrackedVideo {
 }
 
 export interface TrackVideoOptions extends DetectObjectsOptions, TrackerOptions {
+  /** Minimum class score. Defaults to 0.6 for D-FINE, 0.35 for YOLOX. */
+  scoreThreshold?: number;
   /** Frames analysed per second of video. Defaults to 6. */
   fps?: number;
   /** Seconds. Defaults to the whole video. */
@@ -266,7 +274,7 @@ export async function trackVideo(
     const time = Math.round(Math.min(end, start + i / fps) * 1000) / 1000;
     await seek(video, time);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const found = await detectObjects(canvas, options);
+    const found = await findObjects(canvas, options, DFINE_TRACK_SCORE);
     const minSize = options.minSize ?? 0;
     const tracks = tracker.update(
       found.filter(
