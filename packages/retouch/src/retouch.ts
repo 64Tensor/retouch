@@ -3,7 +3,7 @@ import { EventEmitter } from "./event-emitter";
 import type { GifExportOptions } from "./export/gif-export";
 import { exportVideo, extensionForBlob } from "./export/video-export";
 import type { Look } from "./look";
-import { StateMachine } from "./state-machine";
+import { type StateChangeEvent, StateMachine } from "./state-machine";
 import { injectStyles } from "./styles";
 import type {
   AppState,
@@ -242,7 +242,7 @@ export class Retouch {
     document.addEventListener("paste", this.onPaste);
 
     this.sm = new StateMachine<AppState>("idle", STATE_TRANSITIONS);
-    this.sm.onChange(() => this.handleStateChange());
+    this.sm.onChange((change) => this.handleStateChange(change));
 
     this.sm.transition("dropzone");
   }
@@ -825,11 +825,12 @@ export class Retouch {
 
   // ── View lifecycle ────────────────────────
 
-  private handleStateChange(): void {
+  private handleStateChange(change: StateChangeEvent<AppState>): void {
     const morph = this.nextMorph;
     this.nextMorph = null;
     if (morph && canMorph()) this.morph(morph);
     else this.swapView(true);
+    this.emitter.emit("state:change", change);
   }
 
   /**
