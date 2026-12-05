@@ -7,6 +7,12 @@ follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Up to 0.2.0 the packages were published as `@9tensor/retouch` and `@9tensor/retouch-ml`.
 
+## 0.7.0
+
+### Minor Changes
+
+- [#13](https://github.com/64Tensor/retouch/pull/13) [`4347b16`](https://github.com/64Tensor/retouch/commit/4347b16361619051587d0d7e95bcf0e07385b01c) Thanks [@64tensor-dev](https://github.com/64tensor-dev)! - AI tools that change the photo in place (Cutout, Erase, Select's Erase it, Depth, Detect and Read text's Pixelate, Denoise) now say so in their pane while the change is in the photo, such as "Background blurred", with a count once it's applied more than once. Undo and Reset take it back. Tools get this through `ctx.applied(tool)`, and `replaceImageSource` takes a `tool` to record it.
+
 ## 0.6.1
 
 ### Patch Changes
