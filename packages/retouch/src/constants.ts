@@ -8,7 +8,7 @@ import type {
   VideoEdits,
 } from "./types";
 
-export const VERSION = "0.7.0";
+export const VERSION = "0.8.0";
 
 export const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
