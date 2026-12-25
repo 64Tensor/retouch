@@ -37,7 +37,10 @@ through the plugin API and ride its edit model.
   place), or **crop to the detected boxes**. Mask/crop actions ride the
   non-destructive edit model, so they undo like any other edit. What it finds
   is a layer over the photo: point at a box or its row to bring it forward,
-  and pick one to act on it alone.
+  and pick one to act on it alone. Objects can be outlined by **shape**
+  instead: Sparrow (Apache-2.0, 18 MB, downloaded once you pick Shapes) traces
+  each one, pixelate follows the shape, and **Cut out** makes a new image of
+  the picked object. An object it can't trace keeps its box.
 - **Track (video)** — the same D-FINE-N, run on a video's frames, with a
   tracker that follows each object from the frame it enters to the frame it
   leaves under one number. Boxes match by overlap with where each track is
@@ -162,7 +165,8 @@ installMlTools(retouch, {
   denoise: { tileSize: 192, tileOverlap: 16, maxInputDim: 2048 },
   erase:   { modelUrl },                              // LaMa inpainting (also backs Select → Erase object)
   detect:  { scoreThreshold: 0.7, iouThreshold: 0.3,  // faces (YuNet)
-             objects: { scoreThreshold: 0.5 } },        // D-FINE-N
+             objects: { scoreThreshold: 0.5 },          // D-FINE-N
+             shapes: {} },                              // Sparrow, or false for boxes only
   select:  { encoderUrl, decoderUrl },
   text:    { detectorUrl, recognizerUrl, dictionaryUrl, maxSide: 1280, minScore: 0.5 },
   track:   { fps: 6, minSize: 0.04, scoreThreshold: 0.6, matchThreshold: 0.2 }, // D-FINE-N + tracker
@@ -194,6 +198,7 @@ installMlTools(retouch, {
   detect: {
     modelUrl: "https://your.cdn/models/yunet.onnx",
     objects: { modelUrl: "https://your.cdn/models/dfine-n.onnx" },
+    shapes: { modelUrl: "https://your.cdn/models/sparrow.onnx" },
   },
   track: { modelUrl: "https://your.cdn/models/dfine-n.onnx" },
   select: { encoderUrl: "https://your.cdn/models/sam-encoder.onnx", decoderUrl: "https://your.cdn/models/sam-decoder.onnx" },
@@ -214,7 +219,8 @@ Default model URLs are pinned to a commit of the repo that serves them, so a
 later change there can never alter what your users download; the
 `DEFAULT_*_MODEL_URL` constants expose them. Those repos are third-party ONNX
 conversions or mirrors, not the model authors' own, except D-FINE-N, which
-64Tensor exported from the authors' weights.
+64Tensor exported from the authors' weights, and Sparrow, the authors' file
+with one setting changed so it runs on WebGPU.
 `wasmPaths` is page-global —
 setting it in any tool's options applies to every session. `executionProviders`
 (default `["webgpu", "wasm"]`) sets the preference order; a run that fails on
@@ -243,7 +249,7 @@ no weights, and each model keeps its own license.
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) has their copyright lines and
 license texts, and [`third-party-models.json`](third-party-models.json) has each
 file's pinned URL, SHA-256, license evidence and training data, checked at
-source on 2026-11-07 (YuNet and D-FINE-N on 2026-12-04).
+source on 2026-11-07 (YuNet and D-FINE-N on 2026-12-04, Sparrow on 2026-12-25).
 
 | Default model | License |
 |---|---|
@@ -252,6 +258,7 @@ source on 2026-11-07 (YuNet and D-FINE-N on 2026-12-04).
 | LaMa | Apache-2.0, inferred from the author's repo |
 | YuNet | MIT |
 | D-FINE-N | Apache-2.0 |
+| Sparrow | Apache-2.0 |
 | SlimSAM-77 | Apache-2.0 |
 | Depth Anything V2 Small | Apache-2.0 |
 | SCUNet | Apache-2.0 or MIT: the author's sources differ, so both notices ship |

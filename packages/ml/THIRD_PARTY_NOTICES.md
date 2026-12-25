@@ -11,12 +11,14 @@ keep these notices with your copies. A model you choose through `modelUrl` is yo
 [`third-party-models.json`](third-party-models.json) holds the same facts for tools, with every
 file's URL, size and SHA-256. Import it as `@64tensor/retouch-ml/third-party-models.json`.
 
-**Last checked: 2026-11-07; YuNet and D-FINE-N 2026-12-04.** This records what was read at source on that date. It isn't legal
+**Last checked: 2026-11-07; YuNet and D-FINE-N 2026-12-04; Sparrow 2026-12-25.** This records what was read at source on that date. It isn't legal
 advice, and it comes with no warranty.
 
 Each file is a third party's ONNX conversion or mirror rather than the model author's own, with
-one exception: 64Tensor exported D-FINE-N from the authors' weights itself, because the public
-conversion was broken. 64Tensor has not changed any of the other files.
+two exceptions. 64Tensor exported D-FINE-N from the authors' weights itself, because the public
+conversion was broken. Sparrow is the authors' own ONNX file with one change by 64Tensor:
+`ceil_mode` is off in its two AveragePool nodes, so it runs on WebGPU. 64Tensor has not changed any
+of the other files.
 
 ## Models
 
@@ -27,6 +29,7 @@ conversion was broken. 64Tensor has not changed any of the other files.
 | LaMa | Erase | Apache-2.0 | [advimman/lama](https://github.com/advimman/lama) | [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX) at `c3c0c9e` |
 | YuNet | Detect (faces) | MIT | [ShiqiYu/libfacedetection.train](https://github.com/ShiqiYu/libfacedetection.train) | [opencv/opencv_zoo](https://github.com/opencv/opencv_zoo) at `26cc381` |
 | D-FINE-N | Detect (objects), Track | Apache-2.0 | [Peterande/D-FINE](https://github.com/Peterande/D-FINE) | [64Tensor/dfine-n-coco-onnx](https://huggingface.co/64Tensor/dfine-n-coco-onnx) at `fd1bebd` |
+| Sparrow | Detect (shapes) | Apache-2.0 | [Solenvo/sparrow](https://github.com/Solenvo/sparrow) | [64Tensor/sparrow-coco-onnx](https://huggingface.co/64Tensor/sparrow-coco-onnx) at `4c001eb` |
 | SlimSAM-77 | Select | Apache-2.0 | [czg1225/SlimSAM](https://github.com/czg1225/SlimSAM) | [Xenova/slimsam-77-uniform](https://huggingface.co/Xenova/slimsam-77-uniform) at `5850ab4` |
 | Depth Anything V2 Small | Depth | Apache-2.0 | [DepthAnything/Depth-Anything-V2](https://github.com/DepthAnything/Depth-Anything-V2) | [onnx-community/depth-anything-v2-small](https://huggingface.co/onnx-community/depth-anything-v2-small) at `4472b73` |
 | SCUNet real-PSNR | Denoise | Apache-2.0 or MIT | [cszn/SCUNet](https://github.com/cszn/SCUNet) | [Heliosoph/scunet-onnx](https://huggingface.co/Heliosoph/scunet-onnx) at `6d11417` |
@@ -54,6 +57,7 @@ This table says what is known, so you can decide for your own use.
 | LaMa | Places2 | The terms of use limit the images to non-commercial research and education, and bar distributing them. ([source](http://places2.csail.mit.edu/download-private.html)) |
 | YuNet | WIDER FACE | The dataset's site lists a Creative Commons BY-NC-ND license. ([source](http://shuoyang1213.me/WIDERFACE/)) |
 | D-FINE-N | COCO | Not read. |
+| Sparrow | COCO | Not read. |
 | SlimSAM-77 | SA-1B | Meta describes a research-only license on the dataset's page. The full text was not read. ([source](https://ai.meta.com/datasets/segment-anything/)) |
 | Depth Anything V2 Small | Virtual KITTI 2 | Listed as CC BY-NC-SA 3.0. ([source](https://europe.naverlabs.com/proxy-virtual-worlds-vkitti-2/)) |
 | Depth Anything V2 Small | ImageNet-21K, Places365, SA-1B and others named in the paper | Not read in full for this model. |
@@ -155,17 +159,37 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### Apache-2.0
 
-These models are distributed under the Apache License, Version 2.0, which follows. None of the
-authors' repos has a NOTICE file.
+These models are distributed under the Apache License, Version 2.0, which follows. Of the authors'
+repos, only Sparrow's has a NOTICE file; the part that covers the weights is below the list.
 
 - **MODNet** ([ZHKKKe/MODNet](https://github.com/ZHKKKe/MODNet)): The author's license file names no copyright holder.
 - **LaMa** ([advimman/lama](https://github.com/advimman/lama)): Copyright [2021] Samsung Research
 - **D-FINE-N** ([Peterande/D-FINE](https://github.com/Peterande/D-FINE)): Copyright (c) 2024 The D-FINE Authors. All Rights Reserved. (from its source headers; the license file names no copyright holder)
+- **Sparrow** ([Solenvo/sparrow](https://github.com/Solenvo/sparrow)): Copyright 2026 Sparrow Contributors
 - **SlimSAM-77** ([czg1225/SlimSAM](https://github.com/czg1225/SlimSAM)): The author's license file names no copyright holder.
 - **Depth Anything V2 Small** ([DepthAnything/Depth-Anything-V2](https://github.com/DepthAnything/Depth-Anything-V2)): The author's license file names no copyright holder.
 - **SCUNet real-PSNR** ([cszn/SCUNet](https://github.com/cszn/SCUNet)): Copyright 2022 Kai Zhang (cskaizhang@gmail.com, https://cszn.github.io/). All rights reserved.
 - **PP-OCRv4 detector** ([PaddlePaddle/PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)): Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.
 - **PP-OCRv5 Latin recognizer** ([PaddlePaddle/PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)): Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.
+
+From Sparrow's NOTICE file:
+
+```text
+Sparrow Vision Platform
+Copyright 2026 Sparrow Contributors
+
+This product includes software developed as first-party original work for the
+Sparrow project and distributed under the Apache License, Version 2.0 (see LICENSE).
+
+No dataset images are distributed in this repository. Official COCO-80 pretrained
+checkpoints (`sparrow.pt`, `sparrow-scratch.pt`, `sparrow-l.pt`) were trained and
+evaluated on the Microsoft COCO 2017 dataset:
+  - COCO 2017 Annotations: Copyright COCO Consortium, licensed under the
+    Creative Commons Attribution 4.0 International License (CC BY 4.0)
+    (https://cocodataset.org/#termsofuse).
+  - Underlying COCO 2017 photographs remain subject to their individual Flickr
+    image licenses and COCO Terms of Use; zero COCO images are bundled here.
+```
 
 ```text
                                  Apache License

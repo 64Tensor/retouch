@@ -186,6 +186,8 @@ export class Retouch {
   private viewState: AppState = "idle";
   /** Set just before a state change whose view swap should morph. */
   private nextMorph: Morph | null = null;
+  /** The entry the editor on screen shows. */
+  private viewEntryId: string | null = null;
   /** Entries added since the gallery last showed: they arrive with a cascade. */
   private fresh = new Set<string>();
   private editingImageId: string | null = null;
@@ -849,7 +851,9 @@ export class Retouch {
    */
   private swapView(fade = false): void {
     const to = this.sm.state;
-    if (to === this.viewState && this.currentView) return;
+    // Closing one photo and opening another can land in a single swap: same view, other photo.
+    const same = to !== "editor" || this.viewEntryId === this.editingImageId;
+    if (to === this.viewState && this.currentView && same) return;
     this.unmountCurrentView(fade && this.viewState === "editor" && motionOK());
     this.viewState = to;
     switch (to) {
@@ -1124,6 +1128,7 @@ export class Retouch {
   private mountEditor(): void {
     const entry = this.getEditingEntry();
     if (!entry) return;
+    this.viewEntryId = entry.id;
     const history = this.carriedHistory;
     this.carriedHistory = undefined;
     const carriedView = this.carriedView;

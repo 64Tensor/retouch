@@ -18,6 +18,11 @@ export interface LayerObject<T extends string = string> {
   id: T;
   /** Its corners on the source frame, clockwise from top-left. */
   quad: readonly LayerPoint[];
+  /**
+   * Its real shape, drawn in place of `quad`: closed rings, where a ring
+   * inside another is a hole. The flag stays at the quad's corner.
+   */
+  outline?: ReadonlyArray<readonly LayerPoint[]>;
   /** Any CSS color. */
   color: string;
   /** A name flag at its top-left corner. */
@@ -67,7 +72,7 @@ export interface ObjectLayer<T extends string = string> {
 }
 
 interface Shape {
-  polygon: SVGPolygonElement;
+  path: SVGPathElement;
   trail: SVGPolylineElement;
   tag: HTMLElement | null;
   area: number;
@@ -90,6 +95,10 @@ const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value));
 
 const points = (list: readonly LayerPoint[]): string => list.map(([x, y]) => `${x},${y}`).join(" ");
+
+/** The object's outline, or its box, as one path. */
+const pathOf = ({ quad, outline }: LayerObject): string =>
+  (outline?.length ? outline : [quad]).map((ring) => `M${points(ring)}Z`).join("");
 
 export interface ObjectLayerContext {
   /** Hosts the layer: the same size as the media on screen. */
@@ -121,8 +130,8 @@ export function createObjectLayer<T extends string = string>(
   svg.setAttribute("viewBox", "0 0 1 1");
   svg.setAttribute("aria-hidden", "true");
   const trails = document.createElementNS(SVG_NS, "g");
-  const polygons = document.createElementNS(SVG_NS, "g");
-  svg.append(trails, polygons);
+  const paths = document.createElementNS(SVG_NS, "g");
+  svg.append(trails, paths);
   const tags = h("div", { class: "rt-objects__tags", "aria-hidden": "true" });
   const root = h("div", { class: "rt-objects" });
   root.append(svg, tags);
@@ -160,8 +169,8 @@ export function createObjectLayer<T extends string = string>(
     root.toggleAttribute("data-focus", id !== null);
     for (const [key, shape] of shapes) {
       const on = key === id;
-      shape.polygon.classList.toggle("is-focus", on);
-      shape.polygon.classList.toggle("is-selected", key === selected);
+      shape.path.classList.toggle("is-focus", on);
+      shape.path.classList.toggle("is-selected", key === selected);
       shape.trail.classList.toggle("is-focus", on);
       shape.tag?.classList.toggle("is-focus", on);
     }
@@ -187,12 +196,13 @@ export function createObjectLayer<T extends string = string>(
   }
 
   function create(object: LayerObject<T>): Shape {
-    const polygon = document.createElementNS(SVG_NS, "polygon");
-    polygon.setAttribute("class", "rt-objects__shape");
-    polygon.setAttribute("vector-effect", "non-scaling-stroke");
-    polygon.addEventListener("pointerenter", () => hover(object.id, true), { signal });
-    polygon.addEventListener("pointerleave", () => hover(null, false), { signal });
-    polygon.addEventListener(
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("class", "rt-objects__shape");
+    path.setAttribute("vector-effect", "non-scaling-stroke");
+    path.setAttribute("fill-rule", "evenodd");
+    path.addEventListener("pointerenter", () => hover(object.id, true), { signal });
+    path.addEventListener("pointerleave", () => hover(null, false), { signal });
+    path.addEventListener(
       "click",
       (e) => {
         if (isClick(e)) pick(selected === object.id ? null : object.id);
@@ -207,11 +217,11 @@ export function createObjectLayer<T extends string = string>(
     const area = areaOf(object.quad);
     // Biggest first, so a person's backpack stays reachable inside the person.
     const smaller = [...shapes.values()].find((shape) => shape.area < area);
-    polygons.insertBefore(polygon, smaller?.polygon ?? null);
+    paths.insertBefore(path, smaller?.path ?? null);
 
     const tag = object.tag ? h("span", { class: "rt-objects__tag" }, object.tag) : null;
     if (tag) tags.append(tag);
-    return { polygon, trail, tag, area, tagSize: null };
+    return { path, trail, tag, area, tagSize: null };
   }
 
   /** Flags sit above their box, turned inward where that would leave the frame. */
@@ -309,7 +319,7 @@ export function createObjectLayer<T extends string = string>(
       const here = new Set(objects.map((object) => object.id));
       for (const [id, shape] of shapes) {
         if (here.has(id)) continue;
-        shape.polygon.remove();
+        shape.path.remove();
         shape.trail.remove();
         shape.tag?.remove();
         shapes.delete(id);
@@ -323,12 +333,12 @@ export function createObjectLayer<T extends string = string>(
         if (!shape) {
           shape = create(object);
           shapes.set(object.id, shape);
-          for (const el of [shape.polygon, shape.trail, shape.tag]) {
+          for (const el of [shape.path, shape.trail, shape.tag]) {
             el?.style.setProperty("--rt-object", object.color);
             el?.style.setProperty("--rt-object-delay", `${animate ? i * STAGGER_MS : 0}ms`);
           }
         }
-        shape.polygon.setAttribute("points", points(object.quad));
+        shape.path.setAttribute("d", pathOf(object));
         shape.trail.setAttribute("points", object.trail ? points(object.trail) : "");
         if (!root.hidden) placeTag(shape, object);
       });
