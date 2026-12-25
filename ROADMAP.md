@@ -101,7 +101,7 @@ license audit behind the ML and advanced-feature rows is in
 | ✅ | — | M1 Cutout — MODNet background removal (any BiRefNet export via `modelUrl`) |
 | ✅ | — | M2 Upscale — tiled Real-ESRGAN 4× |
 | ✅ | — | M3 Erase — LaMa heal brush, in place |
-| ✅ | — | M4 Detect — YuNet faces + D-FINE-N objects (UltraFace + YOLOX-nano before 0.6) → masks, privacy pixelate, crop-to-boxes |
+| ✅ | — | M4 Detect — YuNet faces + D-FINE-N objects (UltraFace + YOLOX-nano before 0.6) → masks, privacy pixelate, crop-to-boxes; Sparrow shapes → pixelate by shape, cut out |
 | ✅ | — | M5 Select — SlimSAM click-to-segment → cut out / erase object |
 | ✅ | — | M6 Depth — Depth Anything V2 Small bokeh, click-to-focus + aperture |
 | ✅ | — | M7 Denoise — SCUNet real-noise removal |

@@ -174,6 +174,39 @@
       "checkedAt": "2026-12-04"
     },
     {
+      "id": "sparrow",
+      "model": "Sparrow",
+      "feature": "Detect (shapes)",
+      "license": "Apache-2.0",
+      "licenseEvidence": "The authors' repo and model page are Apache-2.0, and their NOTICE file covers the weights. 64Tensor changed one setting in their ONNX file so it runs on WebGPU; the script is in the pinned repo.",
+      "authorRepo": "https://github.com/Solenvo/sparrow",
+      "copyrightLines": [
+        "Copyright 2026 Sparrow Contributors"
+      ],
+      "pinRepo": "https://huggingface.co/64Tensor/sparrow-coco-onnx",
+      "pinRevision": "4c001ebf94e86c9d3af77624da08b837c7b06e1f",
+      "isAuthorRepo": false,
+      "files": [
+        {
+          "constant": "DEFAULT_SHAPE_MODEL_URL",
+          "url": "https://huggingface.co/64Tensor/sparrow-coco-onnx/resolve/4c001ebf94e86c9d3af77624da08b837c7b06e1f/model.onnx",
+          "size": 17981518,
+          "sha256": "ed568ac99db3192d51f36b78c387b6ffdc8ee9b029f58fb1dc668ca412d42684"
+        }
+      ],
+      "trainingData": [
+        {
+          "name": "COCO",
+          "terms": "Not read.",
+          "termsRead": false
+        }
+      ],
+      "openPoints": [
+        "The authors distilled this model from an earlier one of their own. Their NOTICE file says D-FINE, SAM 2.1 and DINOv2, all Apache-2.0, were referenced while researching that one."
+      ],
+      "checkedAt": "2026-12-25"
+    },
+    {
       "id": "slimsam-77",
       "model": "SlimSAM-77",
       "feature": "Select",

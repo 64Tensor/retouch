@@ -96,6 +96,7 @@ import {
   shapeLabels,
   shapeThumbnail,
 } from "./select-tool";
+import { DEFAULT_SHAPE_MODEL_URL, outlineObjects, type ShapeOptions, traceOutline } from "./shapes";
 import { type TrackedVideo, type TrackVideoOptions, trackVideo } from "./track";
 import { createTrackOverlay, firstShown, trackBounds, trackColor, trackName } from "./track-tool";
 import { DEFAULT_UPSCALE_MODEL_URL, type UpscaleOptions, upscaleImage } from "./upscale";
@@ -104,7 +105,13 @@ export interface MlToolsOptions {
   cutout?: CutoutOptions | false;
   upscale?: UpscaleOptions | false;
   erase?: InpaintOptions | false;
-  detect?: (DetectFacesOptions & { objects?: DetectObjectsOptions }) | false;
+  detect?:
+    | (DetectFacesOptions & {
+        objects?: DetectObjectsOptions;
+        /** Outline objects by their shape, not just a box. False leaves the choice out. */
+        shapes?: ShapeOptions | false;
+      })
+    | false;
   select?: SamOptions | false;
   depth?: DepthOptions | false;
   denoise?: DenoiseOptions | false;
@@ -283,25 +290,31 @@ const NEEDS_FRAME =
   "This works on the uncropped, unturned photo. Reset Crop, Transform and Liquify first.";
 
 /**
- * A "Hide boxes" button for a tool's object layer. The layer shows while the
- * tool is active, unless it's been hidden.
+ * A "Hide boxes" button for a tool's object layer, or whatever `setNoun` last
+ * called them. The layer shows while the tool is active, unless it's been hidden.
  */
 function layerSwitch(
   ctx: ToolContext,
   layer: Pick<ObjectLayer, "setVisible">,
-): { button: UiButton; setActive(active: boolean): void } {
+): { button: UiButton; setActive(active: boolean): void; setNoun(noun: string): void } {
   let active = false;
   let shown = true;
+  let noun = "boxes";
+  const label = (): string => `${shown ? "Hide" : "Show"} ${noun}`;
   const button = ctx.ui.button({
-    label: "Hide boxes",
+    label: label(),
     onClick: () => {
       shown = !shown;
-      button.setLabel(shown ? "Hide boxes" : "Show boxes");
+      button.setLabel(label());
       layer.setVisible(active && shown);
     },
   });
   return {
     button,
+    setNoun(next) {
+      noun = next;
+      button.setLabel(label());
+    },
     setActive(next) {
       active = next;
       layer.setVisible(active && shown);
@@ -309,7 +322,7 @@ function layerSwitch(
   };
 }
 
-/** Mosaic-pixelate a normalized box region of the canvas, in place. */
+/** Mosaic-pixelate a detection on the canvas, in place: its shape if it has one, else its box. */
 function pixelateRegion(canvas: HTMLCanvasElement, box: Detection): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -327,6 +340,26 @@ function pixelateRegion(canvas: HTMLCanvasElement, box: Detection): void {
   const sctx = small.getContext("2d");
   if (!sctx) return;
   sctx.drawImage(canvas, x, y, w, h, 0, 0, small.width, small.height);
+  if (box.outline) {
+    // The mosaic, cut to the shape and a rim around it, then laid on the photo.
+    const patch = document.createElement("canvas");
+    patch.width = w;
+    patch.height = h;
+    const pctx = patch.getContext("2d");
+    if (!pctx) return;
+    pctx.translate(-x, -y);
+    pctx.beginPath();
+    traceOutline(pctx, box.outline, canvas.width, canvas.height);
+    pctx.fill("evenodd");
+    pctx.lineJoin = "round";
+    pctx.lineWidth = Math.max(2, 0.06 * Math.min(box.w * canvas.width, box.h * canvas.height));
+    pctx.stroke();
+    pctx.globalCompositeOperation = "source-in";
+    pctx.imageSmoothingEnabled = false;
+    pctx.drawImage(small, 0, 0, small.width, small.height, x, y, w, h);
+    ctx.drawImage(patch, x, y);
+    return;
+  }
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(small, 0, 0, small.width, small.height, x, y, w, h);
   ctx.imageSmoothingEnabled = true;
@@ -430,8 +463,15 @@ function tileProgress(done: number, total: number): { detail: string; progress: 
 /** Each video's last tracking, kept while the entry lives: reopening the tool shows it again. */
 const trackResults = new WeakMap<object, TrackedVideo>();
 
+interface DetectFindings {
+  found: Detection[];
+  noun: string;
+  /** Their shapes have been looked for, whether or not each had one. */
+  outlined: boolean;
+}
+
 /** Each photo's last Detect run, as it was left. */
-const detectResults = keepFindings<{ found: Detection[]; noun: string }>();
+const detectResults = keepFindings<DetectFindings>();
 /** Each photo's last Read text run. */
 const textResults = keepFindings<TextLine[]>();
 
@@ -1420,6 +1460,11 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
       [detectOptions.modelUrl, DEFAULT_FACE_MODEL_URL],
       [objectOptions.modelUrl, DEFAULT_OBJECT_MODEL_URL],
     ]);
+    // Shapes are a download of their own, offered once someone asks for them.
+    const shapeOptions = detectOptions.shapes !== false ? (detectOptions.shapes ?? {}) : null;
+    const shapeModel = spec("Sparrow", 18, [[shapeOptions?.modelUrl, DEFAULT_SHAPE_MODEL_URL]]);
+    /** The last choice made, for the next photo. */
+    let outlineBy: "boxes" | "shapes" = "boxes";
     registerAi(model, {
       id: "detect",
       label: "Detect",
@@ -1436,7 +1481,12 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
         const kept = detectResults.get(entry);
         let found: Detection[] = kept?.found ?? [];
         let noun = kept?.noun ?? "object";
+        let outlined = kept?.outlined ?? false;
         const isBusy = (): boolean => ctx.tasks.running("detect") !== null;
+        /** Shapes are for objects: a face is a box either way. */
+        const canOutline = (): boolean =>
+          shapeOptions !== null && noun === "object" && found.length > 0;
+        const byShape = (): boolean => canOutline() && outlineBy === "shapes" && outlined;
 
         const objects = ctx.objects({
           label: "What was found",
@@ -1455,6 +1505,33 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
         const strip = modelStatus(ctx, model, { tool: "detect", label: "Detect" }, () =>
           syncState(),
         );
+        const outlineChoice = ctx.ui.choice<"boxes" | "shapes">({
+          label: "Outline objects by",
+          options: [
+            { value: "boxes", label: "Boxes" },
+            { value: "shapes", label: "Shapes" },
+          ],
+          value: outlineBy,
+          onChange: (value) => {
+            outlineBy = value;
+            showFound({ keepPick: true });
+            note.set(summary());
+            syncState();
+            void outline();
+          },
+        });
+        const shapeStrip = modelStatus(
+          ctx,
+          shapeModel,
+          { tool: "detect", label: "Shapes" },
+          () => {
+            syncState();
+            void outline();
+          },
+          "Shapes",
+        );
+        const shapeRow = document.createElement("div");
+        shapeRow.append(shapeStrip.root);
 
         const findFaces = ctx.ui.button({
           label: "Find faces",
@@ -1469,12 +1546,28 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
         const addMasks = ctx.ui.button({ label: "Add masks", onClick: () => maskThem() });
         const pixelate = ctx.ui.button({ label: "Pixelate", onClick: () => void pixelateThem() });
         const cropTo = ctx.ui.button({ label: "Crop to them", onClick: () => cropToThem() });
-        const actions = ctx.ui.row(addMasks.root, pixelate.root, cropTo.root, boxes.button.root);
+        const cut = ctx.ui.button({
+          label: "Cut out",
+          title: "A new image of just this",
+          onClick: () => void cutOut(),
+        });
+        const actions = ctx.ui.row(
+          addMasks.root,
+          pixelate.root,
+          cut.root,
+          cropTo.root,
+          boxes.button.root,
+        );
+
+        /** What's shown and worked on: with shapes when that's the choice, else plain boxes. */
+        function shown(): Detection[] {
+          return byShape() ? found : found.map((f) => ({ ...f, outline: undefined }));
+        }
 
         /** What the actions work on: the pick, or everything. */
         function targets(): Detection[] {
           const id = objects.selected;
-          return id === null ? found : [found[Number(id)]];
+          return id === null ? shown() : [shown()[Number(id)]];
         }
 
         /** What the run found: "3 objects: dog, person". */
@@ -1495,16 +1588,23 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
             return "Boxes show on the unturned photo. Reset Transform to see them.";
           }
           if (!geometryIsNeutral(edits)) return NEEDS_FRAME;
+          const boxed = byShape() ? found.filter((f) => !f.outline).length : 0;
+          if (boxed > 0) return `No shape found for ${boxed} of ${found.length}, so a box stays.`;
           return "Pick one to act on it alone.";
         }
 
-        function showFound(animate: boolean): void {
-          objects.select(null);
+        function showFound({ animate = false, keepPick = false } = {}): void {
+          if (!keepPick) {
+            objects.select(null);
+            // A new run's finds are new things, not the last ones moved.
+            objects.show([]);
+          }
           const colors = detectionColors(found);
           objects.show(
-            found.map((f, i) => ({
+            shown().map((f, i) => ({
               id: String(i),
               quad: boxQuad(f),
+              outline: f.outline,
               color: colors[i],
               tag: detectionName(f),
             })),
@@ -1520,6 +1620,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
             })),
           );
           objects.list.hidden = found.length === 0;
+          boxes.setNoun(byShape() ? "shapes" : "boxes");
         }
 
         let framing = "";
@@ -1536,11 +1637,42 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
           const one = objects.selected !== null;
           findFaces.setDisabled(isBusy() || !strip.ready());
           findObjects.setDisabled(isBusy() || !strip.ready());
+          outlineChoice.root.hidden = !canOutline();
+          shapeRow.hidden = !canOutline() || outlineBy !== "shapes" || shapeStrip.ready();
           actions.hidden = found.length === 0;
+          cut.root.hidden = !byShape();
           addMasks.setLabel(one ? "Add mask" : "Add masks");
           cropTo.setLabel(one ? "Crop to it" : "Crop to them");
           for (const b of [addMasks, pixelate, cropTo])
             b.setDisabled(isBusy() || !neutral || found.length === 0);
+          cut.setDisabled(isBusy() || !neutral || !targets().some((f) => f.outline));
+        }
+
+        /** Look for the shapes of what was found, if they're wanted and haven't been yet. */
+        async function outline(): Promise<void> {
+          if (!shapeOptions || !canOutline() || outlined || outlineBy !== "shapes") return;
+          if (isBusy() || !shapeStrip.ready()) return;
+          const task = await ctx.tasks.start({
+            tool: "detect",
+            action: "Find shapes",
+            working: "Finding their shapes…",
+          });
+          if (!task) return;
+          follow(task, status, afterTask);
+          try {
+            const results = await outlineObjects(entry.image, found, shapeOptions);
+            if (task.signal.aborted) return;
+            found = results;
+            outlined = true;
+            detectResults.set(entry, { found, noun, outlined });
+            showFound({ keepPick: true });
+            task.done(foundLine());
+            note.set(summary());
+          } catch (error) {
+            if (task.signal.aborted) return;
+            task.failed(errorText(error, "Shapes failed"));
+            console.error(error);
+          }
         }
 
         async function find(kind: "faces" | "objects"): Promise<void> {
@@ -1561,10 +1693,12 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
             if (task.signal.aborted) return;
             found = [...results].sort((a, b) => b.score - a.score);
             noun = kind === "faces" ? "face" : "object";
-            detectResults.set(entry, { found, noun });
-            showFound(true);
+            outlined = false;
+            detectResults.set(entry, { found, noun, outlined });
+            showFound({ animate: true });
             task.done(foundLine());
             note.set(summary());
+            void outline();
           } catch (error) {
             if (task.signal.aborted) return;
             task.failed(errorText(error, "Detection failed"));
@@ -1583,7 +1717,8 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
             if (latest && latest.found !== found) {
               found = latest.found;
               noun = latest.noun;
-              showFound(false);
+              outlined = latest.outlined;
+              showFound();
             }
             // Stopped, or done pixelating: the status goes back to what was found.
             if (task.state !== "failed" && latest && status.root.hidden) status.done(foundLine());
@@ -1642,13 +1777,48 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
             cctx.drawImage(entry.image, 0, 0);
             for (const f of targets()) pixelateRegion(canvas, f);
             // A mosaic moves nothing: the layer stays with the new pixels.
-            detectResults.carry(entry, { found, noun });
+            detectResults.carry(entry, { found, noun, outlined });
             const replaced = await replacePhoto(ctx, canvas, task, { history: "Pixelate" });
             if (!replaced) detectResults.drop(entry);
           } catch (error) {
             detectResults.drop(entry);
             if (task.signal.aborted) return;
             task.failed(errorText(error, "Pixelate failed"));
+            console.error(error);
+          }
+        }
+
+        /** The picked shape, or all of them, as a new image on a clear background. */
+        async function cutOut(): Promise<void> {
+          const those = targets().filter((f) => f.outline);
+          if (isBusy() || those.length === 0) return;
+          const task = await ctx.tasks.start({
+            tool: "detect",
+            action: "Cut out",
+            working: "Cutting out…",
+            changes: openResults ? "view" : undefined,
+          });
+          if (!task) return;
+          follow(task, status, afterTask);
+          try {
+            const canvas = document.createElement("canvas");
+            canvas.width = entry.image.naturalWidth;
+            canvas.height = entry.image.naturalHeight;
+            const cctx = canvas.getContext("2d");
+            if (!cctx) throw new Error("[Retouch ML] Failed to create canvas context");
+            // One at a time: where two overlap, neither cuts a hole in the other.
+            for (const { outline } of those) {
+              if (!outline) continue;
+              cctx.beginPath();
+              traceOutline(cctx, outline, canvas.width, canvas.height);
+              cctx.fill("evenodd");
+            }
+            cctx.globalCompositeOperation = "source-in";
+            cctx.drawImage(entry.image, 0, 0);
+            await addToGallery(ctx, canvas, "cutout", "image/png", task, status);
+          } catch (error) {
+            if (task.signal.aborted) return;
+            task.failed(errorText(error, "Cut out failed"));
             console.error(error);
           }
         }
@@ -1669,11 +1839,13 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
           ctx.ui.row(findFaces.root, findObjects.root),
           status.root,
           appliedLine(ctx, "detect"),
+          outlineChoice.root,
+          shapeRow,
           objects.list,
           actions,
           note.root,
         );
-        showFound(false);
+        showFound();
         // Reopened, or after a pixelate: what was found is still here.
         if (kept) status.done(foundLine());
         resume(ctx, "detect", status, afterTask);
@@ -1689,6 +1861,7 @@ export function installMlTools(retouch: Retouch, options: MlToolsOptions = {}): 
           sync: syncState,
           destroy() {
             strip.destroy();
+            shapeStrip.destroy();
             objects.destroy();
           },
         };

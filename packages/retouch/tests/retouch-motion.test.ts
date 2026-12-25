@@ -155,6 +155,23 @@ describe("Retouch motion", () => {
     expect(document.querySelector(".rt-editor-overlay")).toBeNull();
   });
 
+  it("shows the other photo when one closes and another opens in the same transition", async () => {
+    reducedMotion(false);
+    const vt = fakeViewTransitions();
+    await galleryWith("a.png", "b.png");
+    retouch.openEditor("id-a.png");
+    await vt.run();
+    expect(document.querySelector(".rt-editor-overlay")?.textContent).toContain("a.png");
+
+    retouch.closeEditor(true);
+    retouch.openEditor("id-b.png");
+    await vt.run();
+    const editors = document.querySelectorAll(".rt-editor-overlay");
+    expect(editors).toHaveLength(1);
+    expect(editors[0].textContent).toContain("b.png");
+    expect(editors[0].textContent).not.toContain("a.png");
+  });
+
   it("asks for reduced motion: no transition, and the swap is immediate", async () => {
     reducedMotion(true);
     const vt = fakeViewTransitions();

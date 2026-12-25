@@ -59,6 +59,7 @@ export {
   iou,
   nms,
   nmsByClass,
+  type Outline,
   rgbaToDFineTensor,
   rgbaToUltraFaceTensor,
   rgbaToYoloxTensor,
@@ -151,6 +152,16 @@ export {
   shapeLabels,
   shapeThumbnail,
 } from "./select-tool";
+export {
+  DEFAULT_SHAPE_MODEL_URL,
+  decodeShapes,
+  type Letterbox,
+  letterbox,
+  outlineObjects,
+  type ShapeOptions,
+  type ShapeOutputs,
+  traceOutline,
+} from "./shapes";
 export { computeTileGrid, type Tile } from "./tiles";
 export {
   createTracker,

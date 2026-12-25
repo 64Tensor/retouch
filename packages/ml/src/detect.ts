@@ -147,7 +147,15 @@ export interface Detection {
   score: number;
   /** COCO class name for object detections; faces leave it unset. */
   label?: string;
+  /** Its shape, once `outlineObjects` has found it. */
+  outline?: Outline;
 }
+
+/**
+ * A shape as closed rings of [x, y], normalized 0–1 over the source. A ring
+ * inside another is a hole: fill with the even-odd rule.
+ */
+export type Outline = ReadonlyArray<ReadonlyArray<readonly [x: number, y: number]>>;
 
 export interface DetectFacesOptions extends RuntimeOptions {
   modelUrl?: string;
@@ -448,20 +456,22 @@ export function nmsByClass(detections: Detection[], iouThreshold: number): Detec
   return kept.sort((a, b) => b.score - a.score);
 }
 
-function sourceSize(source: HTMLImageElement | HTMLCanvasElement): [number, number] {
+export function sourceSize(source: HTMLImageElement | HTMLCanvasElement): [number, number] {
   return "naturalWidth" in source
     ? [source.naturalWidth, source.naturalHeight]
     : [source.width, source.height];
 }
 
 /** Draw `source` onto a fresh canvas and read its pixels back. */
-function pixels(
+export function pixels(
   source: HTMLImageElement | HTMLCanvasElement,
   canvasWidth: number,
   canvasHeight: number,
   drawWidth: number,
   drawHeight: number,
   fill?: string,
+  drawX = 0,
+  drawY = 0,
 ): Uint8ClampedArray {
   const canvas = document.createElement("canvas");
   canvas.width = canvasWidth;
@@ -472,7 +482,7 @@ function pixels(
     ctx.fillStyle = fill;
     ctx.fillRect(0, 0, canvasWidth, canvasHeight);
   }
-  ctx.drawImage(source, 0, 0, drawWidth, drawHeight);
+  ctx.drawImage(source, drawX, drawY, drawWidth, drawHeight);
   return ctx.getImageData(0, 0, canvasWidth, canvasHeight).data;
 }
 

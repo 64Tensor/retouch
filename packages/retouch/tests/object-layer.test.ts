@@ -40,7 +40,7 @@ function setup() {
   layer.show([box("big", 0.1, 0.1, 0.6, 0.6), box("small", 0.2, 0.2, 0.1, 0.1)]);
   layer.setVisible(true);
   const root = host.querySelector(".rt-objects") as HTMLElement;
-  const shapes = () => [...root.querySelectorAll<SVGPolygonElement>(".rt-objects__shape")];
+  const shapes = () => [...root.querySelectorAll<SVGPathElement>(".rt-objects__shape")];
   /** Big goes in first, and small sits on top of it. */
   const shape = (id: "big" | "small") => shapes()[id === "big" ? 0 : 1];
   const row = (id: "big" | "small") => layer.list.children[id === "big" ? 0 : 1] as HTMLElement;
@@ -68,8 +68,30 @@ describe("createObjectLayer", () => {
   it("puts smaller objects on top, whichever order they arrive in", () => {
     const { layer, shapes } = setup();
     layer.show([box("tiny", 0.3, 0.3, 0.01, 0.01), box("huge", 0, 0, 1, 1)]);
-    const corners = shapes().map((s) => s.getAttribute("points")?.split(" ")[0]);
-    expect(corners).toEqual(["0,0", "0.3,0.3"]);
+    const corners = shapes().map((s) => s.getAttribute("d")?.split(" ")[0]);
+    expect(corners).toEqual(["M0,0", "M0.3,0.3"]);
+  });
+
+  it("draws an object's outline in place of its box, holes and all", () => {
+    const { layer, shapes } = setup();
+    const outer = [
+      [0.1, 0.1],
+      [0.5, 0.1],
+      [0.3, 0.5],
+    ] as const;
+    const hole = [
+      [0.2, 0.2],
+      [0.4, 0.2],
+      [0.3, 0.3],
+    ] as const;
+    layer.show([{ ...box("big", 0.1, 0.1, 0.4, 0.4), outline: [outer, hole] }]);
+    expect(shapes()[0].getAttribute("d")).toBe(
+      "M0.1,0.1 0.5,0.1 0.3,0.5ZM0.2,0.2 0.4,0.2 0.3,0.3Z",
+    );
+    expect(shapes()[0].getAttribute("fill-rule")).toBe("evenodd");
+    // And back to the box.
+    layer.show([box("big", 0.1, 0.1, 0.4, 0.4)]);
+    expect(shapes()[0].getAttribute("d")).toBe("M0.1,0.1 0.5,0.1 0.5,0.5 0.1,0.5Z");
   });
 
   it("brings a hovered shape forward, dims the rest and lights its row", () => {
@@ -171,7 +193,7 @@ describe("createObjectLayer", () => {
     enter(small);
     layer.show([box("small", 0.4, 0.4, 0.1, 0.1)]);
     expect(shapes()).toEqual([small]);
-    expect(small.getAttribute("points")?.startsWith("0.4,0.4")).toBe(true);
+    expect(small.getAttribute("d")?.startsWith("M0.4,0.4")).toBe(true);
     expect(small.classList.contains("is-focus")).toBe(true);
     expect(root.querySelectorAll(".rt-objects__tag")).toHaveLength(1);
 
